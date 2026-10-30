@@ -112,11 +112,26 @@ try {
             tg_check(str_contains($text, $type === 'Fitur Baru' ? 'Nama Fitur Baru:' : 'Judul Perubahan:')
                 && $event['payload']['parse_mode'] === 'HTML' && mb_strlen(html_entity_decode(strip_tags($text))) <= 4096, 'Correct title, HTML mode, within Telegram limit');
             tg_check($event['payload']['chat_id'] === '-100123' && $event['payload']['message_thread_id'] === '77'
-                && $event['timeout'] === 3 && $event['connectTimeout'] === 2, 'Configured target/topic and bounded timeout');
+                && $event['timeout'] === 10 && $event['connectTimeout'] === 5, 'Configured target/topic and bounded timeout');
             tg_check(pt_rows($db, 'SELECT status_tiket FROM tiket_pengajuan WHERE id_tiket=?', [$id])[0]['status_tiket'] === 'Menunggu Analisis', 'Ticket survives notification outcome: ' . $mode);
             tg_check(pt_save_request($db, $draft, $input, $_SESSION['pt_csrf'], $type) === $id && count(tg_events()) === $before + 1, 'Retry does not duplicate notification: ' . $mode);
         }
     }
+    // Reproduksi AR-19 tanpa menulis/mengirim ulang tiket bisnis yang dilaporkan.
+    $db->query("INSERT INTO master_sistem(nama_sistem,deskripsi,is_active) VALUES ('MLITE','Fixture AR-19',1)");
+    $db->query("INSERT INTO tb_lokasi VALUES (2,'Rekam Medik (RM)')");
+    $db->query("INSERT INTO pegawai VALUES (2,'Pemohon Uji RM','AKTIF')");
+    $reportedDraft=['no_tiket'=>'NEWFEAT-2610-018','jenis_tiket'=>'Fitur Baru','tgl_pengajuan'=>'2026-10-28 09:44:17'];
+    $reportedInput=array_replace($input,['id_sistem'=>'2','unit_id'=>'2','pegawai_id'=>'2','nama_perubahan_fitur'=>'Memunculkan diagnosa di surat kontrol']);
+    tg_mode('success'); $before=count(tg_events());
+    $reportedId=pt_save_new_feature($db,$reportedDraft,$reportedInput,$_SESSION['pt_csrf']);
+    $events=tg_events();$event=end($events);
+    tg_check($reportedId>0 && count($events)===$before+1,'AR-19 feature wrapper sends after successful save');
+    tg_check($event['row']['no_tiket']==='NEWFEAT-2610-018' && $event['row']['jenis_tiket']==='Fitur Baru'
+        && str_contains($event['payload']['text'],'Memunculkan diagnosa di surat kontrol')
+        && str_contains($event['payload']['text'],'MLITE') && str_contains($event['payload']['text'],'Rekam Medik (RM)'), 'AR-19 committed ticket and notification match');
+    tg_check(pt_save_new_feature($db,$reportedDraft,$reportedInput,$_SESSION['pt_csrf'])===$reportedId && count(tg_events())===$before+1,'AR-19 duplicate POST does not send twice');
+    $db->query("UPDATE tiket_nomor_bulanan SET urutan_terakhir=GREATEST(urutan_terakhir,18) WHERE periode='202610'");
     $before = count(tg_events()); putenv('PORTAL_TELEGRAM_ENABLED=0');
     $id = pt_save_new_feature($db, pt_reserve($db, 'Fitur Baru'), $input, $_SESSION['pt_csrf']);
     tg_check($id > 0 && count(tg_events()) === $before, 'Explicit disable preserves ticket');
@@ -166,17 +181,18 @@ try {
     file_put_contents($tmp . '/api.php', <<<'PHP'
 <?php
 $path = parse_url($_SERVER['REQUEST_URI'], PHP_URL_PATH);
-if ($path === '/timeout') sleep(5);
+if ($path === '/timeout') sleep(12);
+if ($path === '/slow') usleep(4200000);
 if ($path === '/down') { http_response_code(503); echo 'Unavailable'; return; }
 header('Content-Type: application/json');
 echo json_encode(['ok'=>true,'received'=>$_POST]);
 PHP
     );
     $api = tg_start($tmp . '/api.php', $tmp);
-    foreach (['/success','/down','/stream','/timeout'] as $path) {
+    foreach ([['/success',10,5],['/down',10,5],['/stream',10,5],['/slow',3,2],['/slow',10,5],['/timeout',10,5]] as [$path,$timeout,$connectTimeout]) {
         $worker = 'require ' . var_export($project . '/config/telegram.php', true) . ';'
             . '$start=microtime(true);$r=telegram_http_post(' . var_export($api . $path,true)
-            . ',["chat_id"=>"fixture","text"=>"Uji & teks"],3,2);echo json_encode(["result"=>$r,"elapsed"=>microtime(true)-$start]);';
+            . ',["chat_id"=>"fixture","text"=>"Uji & teks"],'.$timeout.','.$connectTimeout.');echo json_encode(["result"=>$r,"elapsed"=>microtime(true)-$start]);';
         $command = $path === '/stream' ? [PHP_BINARY,'-n','-r',$worker] : [PHP_BINARY,'-r',$worker];
         $process = proc_open($command,[0=>['pipe','r'],1=>['pipe','w'],2=>['file',$tmp.'/errors.log','a']],$pipes);
         fclose($pipes[0]); $value=json_decode(stream_get_contents($pipes[1]),true); fclose($pipes[1]); $exit=proc_close($process);
@@ -185,7 +201,9 @@ PHP
             $body=json_decode($value['result']['response'],true);
             tg_check($body['received']['text']==='Uji & teks' && telegram_message_result($value['result'])['ok'],'Production POST via cURL/stream encodes fields and parses success');
         } elseif ($path==='/down') tg_check(!telegram_message_result($value['result'])['ok'] && $value['result']['http_code']===503,'Production HTTP503 classified as failure');
-        else tg_check($value['elapsed']>=2.5 && $value['elapsed']<4.5 && $value['result']['error_code']===28,'Real cURL timeout bounded to three seconds');
+        elseif ($path==='/slow' && $timeout===3) tg_check($value['result']['error_code']===28 && !telegram_message_result($value['result'])['ok'],'AR-19 old three-second limit drops a slow valid response');
+        elseif ($path==='/slow') tg_check($value['elapsed']>=4 && $value['elapsed']<10 && telegram_message_result($value['result'])['ok'],'AR-19 new limit accepts a slow valid response');
+        else tg_check($value['elapsed']>=9.5 && $value['elapsed']<11.5 && $value['result']['error_code']===28,'Real cURL timeout still bounded to ten seconds');
     }
     $worker = 'require ' . var_export($project . '/config/telegram.php',true)
         . ';echo json_encode(telegram_send_channel_message("No cURL",["require_curl"=>true]));';
@@ -193,6 +211,9 @@ PHP
     fclose($pipes[0]); $value=json_decode(stream_get_contents($pipes[1]),true); fclose($pipes[1]); $exit=proc_close($process);
     tg_check($exit===0 && !$value['ok'] && $value['reason']==='curl_unavailable','Missing cURL fails gracefully without network call');
     $logs = file_get_contents($tmp . '/errors.log') . file_get_contents($tmp . '/http.log');
+    tg_check(str_contains($logs,'Portal Telegram notification sent') && str_contains($logs,'NEWFEAT-2610-018')
+        && str_contains($logs,'Fitur Baru'), 'Feature success can be traced by type and ticket number');
+    tg_check(str_contains($logs,'"transport_code":28') && str_contains($logs,'"http_code":503'),'Failure logs include safe timeout/HTTP diagnostics');
     tg_check(!str_contains($logs,'000:fixture-only') && !str_contains($logs,'api.telegram.org/bot') && !str_contains($logs,'081234567890'), 'Logs redact bot URL/token and private contact');
     echo 'PASS ' . $checks . ' Telegram checks; no real Telegram message sent.' . PHP_EOL;
 } finally {

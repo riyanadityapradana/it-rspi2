@@ -17,20 +17,33 @@ document.querySelectorAll('[data-uat-card]').forEach(function (card) {
     feedback.textContent = '';
     return true;
   };
-  const fallbackCopy = function () {
-    input.focus(); input.select(); input.setSelectionRange(0, input.value.length);
-    if (!document.execCommand('copy')) throw new Error('Clipboard unavailable');
+  const fallbackCopy = function (url) {
+    // HTTP lokal memakai fallback; kotak URL yang terlihat tetap berisi alamat lokal.
+    const text = document.createElement('textarea');
+    const previousFocus = document.activeElement;
+    text.value = url;
+    text.readOnly = true;
+    text.style.position = 'fixed'; text.style.left = '-9999px';
+    document.body.appendChild(text);
+    try {
+      text.focus(); text.select(); text.setSelectionRange(0, text.value.length);
+      if (!document.execCommand('copy')) throw new Error('Clipboard unavailable');
+    } finally {
+      text.remove();
+      if (previousFocus && previousFocus.focus) previousFocus.focus();
+    }
   };
   button.addEventListener('click', async function () {
     if (expire() || button.disabled) return;
+    const copyUrl = input.value.replace(/^http:\/\/192\.168\.1\.108\//, 'https://it.rspelitainsani.com/');
     try {
       if (window.isSecureContext && navigator.clipboard && navigator.clipboard.writeText) {
-        try { await navigator.clipboard.writeText(input.value); } catch (error) { fallbackCopy(); }
-      } else { fallbackCopy(); }
+        try { await navigator.clipboard.writeText(copyUrl); } catch (error) { fallbackCopy(copyUrl); }
+      } else { fallbackCopy(copyUrl); }
       if (!expire()) { feedback.className = 'd-block mt-2 small text-success'; feedback.textContent = 'Tautan disalin!'; }
     } catch (error) {
       feedback.className = 'd-block mt-2 small text-danger';
-      feedback.textContent = 'Tautan belum dapat disalin otomatis. Pilih kotak tautan dan salin secara manual.';
+      feedback.textContent = 'Tautan belum dapat disalin otomatis. Periksa izin clipboard, lalu coba lagi.';
     }
   });
   expire();

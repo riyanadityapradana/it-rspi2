@@ -92,7 +92,7 @@ cookie/rotasi ID, timeout 2 jam, TTL/sekali pakai/antar sesi, limiter, kondisi
 penyimpanan rusak, dan tujuan redirect. **20** pemeriksaan Chrome memverifikasi
 refresh, countdown, navigasi menu, UAT/AJAX yang kedaluwarsa, serta responsivitas
 1440/390/320 piksel. Regresi login IT (28), daftar/detail publik (70), konfirmasi
-UAT (115), Telegram (150), antrean internal (26), analisis (54), dan PDF (196)
+UAT (115), Telegram (159), antrean internal (26), analisis (54), dan PDF (196)
 tetap lolos. Suite HTTP bisnis melewati CAPTCHA produksi dengan membaca jawaban
 dari sesi fixture lokal; tidak ada flag/parameter bypass pada aplikasi.
 
@@ -306,10 +306,15 @@ di `config/portal_tiket.env.example`. Nilai URL ditolak bila mengandung kredensi
 query, fragment, skema selain HTTP/HTTPS, atau hostname tidak valid. Header
 forwarded tidak dipercaya otomatis; gunakan URL konfigurasi untuk proxy.
 
+Saat **Salin Tautan** diklik, prefix `http://192.168.1.108/` diganti menjadi
+`https://it.rspelitainsani.com/` khusus untuk isi clipboard (IR-39). Path aplikasi,
+query/token, dan fragment tetap persis; URL pada kotak read-only dashboard tidak
+diubah. URL dengan origin lain atau yang sudah publik tidak ditransformasikan.
+
 `assets/dist/js/portal-uat-copy.js` memakai Clipboard API pada secure context, dengan fallback
-seleksi seluruh URL dan `execCommand('copy')` untuk browser/intranet HTTP
+textarea sementara berisi URL hasil konversi dan `execCommand('copy')` untuk browser/intranet HTTP
 yang tidak menyediakan API tersebut. Berhasil menampilkan **Tautan disalin!**;
-kegagalan menampilkan petunjuk salin manual, tanpa klaim sukses. Status expiry
+kegagalan menampilkan petunjuk memeriksa izin clipboard dan mencoba lagi, tanpa klaim sukses. Status expiry
 ditentukan server, lalu dipantau dengan jam server dan timer monotonic di
 browser. Pada `now >= token_expired_at`, tombol menjadi disabled/abu-abu dan
 label berubah **Tautan telah kedaluwarsa**, termasuk saat halaman dibiarkan
@@ -717,26 +722,49 @@ atau chat ID asli di source code, payload browser, maupun log kegagalan.
 Contoh pengaturan tersedia di `config/portal_tiket.env.example`.
 `PORTAL_TELEGRAM_ENABLED=0` menonaktifkan notifikasi portal saja; default aktif.
 
-Portal memakai cURL dengan batas koneksi 2 detik dan total pengiriman 3 detik.
+Portal memakai cURL dengan batas koneksi 5 detik dan total pengiriman 10 detik.
 Jika cURL tidak tersedia, konfigurasi kosong, timeout, respons API gagal/invalid,
 atau terjadi exception, tiket tetap tersimpan dan pemohon tetap mendapat
-redirect 303 ke konfirmasi sukses. Kegagalan dicatat dengan ID tiket/kode HTTP
-tanpa isi pesan, token, atau detail exception. Helper bersama memeriksa status
+redirect 303 ke konfirmasi sukses. Keberhasilan dan kegagalan dicatat dengan
+ID/nomor/jenis tiket; kegagalan menyertakan kode HTTP dan transport cURL,
+tanpa isi pesan, nama pemohon, token, atau detail exception. Helper bersama memeriksa status
 HTTP **dan** nilai JSON `ok`; pemanggil lama tetap mengirim plain text.
 
 Notifikasi mencoba mengirim satu kali setelah commit, tanpa retry otomatis atau
 antrean pengiriman ulang. Kegagalan Telegram tidak dijadikan alasan untuk
 mengulang transaksi tiket. Tidak memerlukan migrasi database tambahan.
 
-`C:\xampp\php\php.exe docs/test_portal_telegram.php` menjalankan 150 pemeriksaan
+`C:\xampp\php\php.exe docs/test_portal_telegram.php` menjalankan 159 pemeriksaan
 terisolasi: observer database terpisah membuktikan header/detail sudah dikomit
 sebelum pengiriman, escaping dan sumber nama, target/topik, rollback, idempotensi,
 API gagal/JSON rusak, serta PRG dan konfirmasi sukses pada kedua formulir melalui
-HTTP. Transport produksi diuji ke server loopback termasuk timeout cURL nyata
-3 detik dan fallback stream untuk pemanggil lama. Pengujian tidak mengirim pesan
+HTTP. Transport produksi diuji ke server loopback termasuk respons sukses lambat,
+timeout cURL nyata 10 detik, dan fallback stream untuk pemanggil lama. Pengujian tidak mengirim pesan
 Telegram asli dan menghapus database, server, serta fixture sementara.
 Regresi Change Request (44), Fitur Baru (44), dan Master Sistem (33) menonaktifkan
 Telegram dan tetap lolos. Kredensial serta data tiket bisnis tidak diubah.
+
+### AR-19: notifikasi pengajuan Fitur Baru
+
+`pt_save_new_feature()` dan formulir `fitur-baru.php` memakai penyimpanan bersama
+`pt_save_request()`, sehingga notifikasi tetap dijalankan setelah commit pada
+kedua jenis pengajuan. Pemeriksaan read-only mengonfirmasi tiket
+`NEWFEAT-2610-018` tersimpan bersama detailnya (28-10-2026 09:44:17, MLITE).
+Tiket bisnis tersebut tidak diubah atau dikirim ulang oleh pengujian.
+
+Pemeriksaan koneksi Telegram memerlukan sekitar 4,08 detik (koneksi 3,35 detik),
+melebihi batas lama koneksi 2/total 3 detik. Log lokal juga memuat kegagalan cURL
+28 pada pengiriman terdahulu; log insiden persis 28 Oktober tidak tersedia di
+workspace. Karena itu batas baru 5/10 detik mengatasi kegagalan karena koneksi
+lambat yang berhasil direproduksi, tanpa menyimpulkan penyebab historis tiket
+tersebut secara pasti. Log per nomor/jenis membantu menelusuri kejadian berikutnya.
+
+Regresi memakai fixture nomor/jenis/sistem/unit/judul sesuai pola laporan AR-19,
+dengan nama pemohon fiktif. Observer koneksi database terpisah membuktikan
+header/detail sudah dikomit ketika transport dipanggil. Respons lokal tertunda
+4,2 detik gagal pada batas lama dan berhasil pada batas baru. POST ulang tidak
+mengirim dua kali; HTTP/API gagal, timeout, dan exception tetap mempertahankan
+tiket serta konfirmasi sukses. Tidak ada pesan uji ke kanal Telegram asli.
 
 ## Status penerapan
 

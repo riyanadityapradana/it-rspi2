@@ -7,6 +7,7 @@ if (!isset($_SESSION['id_user']) || $_SESSION['role'] !== 'Staff') {
     exit;
 }
 if (isset($_GET['unit'])){ $unit = $_GET['unit']; }
+$masterDataActive = in_array($unit ?? '', ['monev', 'portal_tiket'], true);
 
     $id 	= $_SESSION['id_user'];
 	$query 	= "SELECT * FROM tb_user WHERE id_user = '$id'";
@@ -74,10 +75,8 @@ if (isset($_GET['unit'])){ $unit = $_GET['unit']; }
             </div>
             <nav class="mt-2">
                 <ul class="nav nav-pills nav-sidebar flex-column" data-widget="treeview" role="menu">
-                    <?php require __DIR__ . '/unit/monev/menu.php'; ?>
-                    <?php require __DIR__ . '/unit/portal-tiket/menu.php'; ?>
                     <li class="nav-item menu-open">
-                        <a href="dashboard_staff.php?unit=beranda" class="nav-link<?= ($unit ?? '') === 'portal_tiket' ? '' : ' active' ?>"<?= ($unit ?? '') === 'portal_tiket' ? ' style="color:black"' : '' ?>>
+                        <a href="dashboard_staff.php?unit=beranda" class="nav-link<?= $masterDataActive ? '' : ' active' ?>"<?= $masterDataActive ? ' style="color:black"' : '' ?>>
                             <i class="nav-icon fas fa-tachometer-alt"></i>
                             <p>Dashboard</p>
                         </a>
@@ -136,12 +135,14 @@ if (isset($_GET['unit'])){ $unit = $_GET['unit']; }
                         </ul>
                     </li>
                     <?php endif; ?>-->
-                    <li class="nav-item">
-                        <a href="#" class="nav-link">
-                            <i class="nav-icon fas fa-folder" style="color: black;"></i>
-                            <p style="color: black;">Master Data <i class="right fas fa-angle-left" style="color: black;"></i></p>
+                    <li class="nav-item<?= $masterDataActive ? ' menu-open' : '' ?>">
+                        <a href="#" class="nav-link<?= $masterDataActive ? ' active' : '' ?>">
+                            <i class="nav-icon fas fa-folder" style="color:<?= $masterDataActive ? 'white' : 'black' ?>;"></i>
+                            <p style="color:<?= $masterDataActive ? 'white' : 'black' ?>;">Master Data <i class="right fas fa-angle-left" style="color:<?= $masterDataActive ? 'white' : 'black' ?>;"></i></p>
                         </a>
                         <ul class="nav nav-treeview">
+                            <?php require __DIR__ . '/unit/monev/menu.php'; ?>
+                            <?php require __DIR__ . '/unit/portal-tiket/menu.php'; ?>
                             <li class="nav-item">
                                 <!-- <a href="dashboard_staff.php?unit=user" class="nav-link"> 
                                     <i class="nav-icon fas fa-user" style="color: black;"></i>

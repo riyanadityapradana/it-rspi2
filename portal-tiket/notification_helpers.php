@@ -17,13 +17,20 @@ function pt_notify_new_request($ticket)
             . '<b>Unit:</b> ' . $escape($ticket['unit_pemohon']) . "\n"
             . '<b>' . $title . ':</b> ' . $escape($ticket['nama_perubahan_fitur']) . "\n\n"
             . 'Silakan cek dashboard IT-RSPI untuk melakukan Analisis.';
+        // DNS/TLS ke Telegram dapat melebihi 3 detik. Tetap dibatasi agar
+        // gangguan layanan tidak menahan konfirmasi tiket tanpa batas (AR-19).
         $result = telegram_send_channel_message($message,
-            ['parse_mode' => 'HTML', 'connect_timeout' => 2, 'timeout' => 3, 'require_curl' => true]);
+            ['parse_mode' => 'HTML', 'connect_timeout' => 5, 'timeout' => 10, 'require_curl' => true]);
+        $context = ['ticket_id'=>(int) $ticket['id_tiket'], 'no_tiket'=>$ticket['no_tiket'],
+            'jenis_tiket'=>$ticket['jenis_tiket']];
         if (!is_array($result) || ($result['ok'] ?? false) !== true) {
-            error_log('Portal Telegram notification failed for ticket ID ' . (int) $ticket['id_tiket']);
-        }
+            $context['http_code'] = (int) ($result['http_code'] ?? 0);
+            $context['transport_code'] = (int) ($result['error_code'] ?? 0);
+            error_log('Portal Telegram notification failed ' . json_encode($context));
+        } else error_log('Portal Telegram notification sent ' . json_encode($context));
     } catch (Throwable $e) {
         // Kegagalan notifikasi terpisah dari transaksi dan konfirmasi sukses tiket.
-        error_log('Portal Telegram notification exception for ticket ID ' . (int) $ticket['id_tiket']);
+        error_log('Portal Telegram notification exception ' . json_encode([
+            'ticket_id'=>(int) $ticket['id_tiket'], 'no_tiket'=>$ticket['no_tiket'], 'jenis_tiket'=>$ticket['jenis_tiket']]));
     }
 }
