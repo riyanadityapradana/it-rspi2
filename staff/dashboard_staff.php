@@ -7,7 +7,7 @@ if (!isset($_SESSION['id_user']) || $_SESSION['role'] !== 'Staff') {
     exit;
 }
 if (isset($_GET['unit'])){ $unit = $_GET['unit']; }
-$masterDataActive = in_array($unit ?? '', ['monev', 'portal_tiket'], true);
+$masterDataActive = in_array($unit ?? '', ['monev', 'portal_tiket', 'indikator_mutu_unit'], true);
 
     $id 	= $_SESSION['id_user'];
 	$query 	= "SELECT * FROM tb_user WHERE id_user = '$id'";
@@ -143,6 +143,7 @@ $masterDataActive = in_array($unit ?? '', ['monev', 'portal_tiket'], true);
                         <ul class="nav nav-treeview">
                             <?php require __DIR__ . '/unit/monev/menu.php'; ?>
                             <?php require __DIR__ . '/unit/portal-tiket/menu.php'; ?>
+                            <?php require __DIR__ . '/unit/indikator-mutu-unit/menu.php'; ?>
                             <li class="nav-item">
                                 <!-- <a href="dashboard_staff.php?unit=user" class="nav-link"> 
                                     <i class="nav-icon fas fa-user" style="color: black;"></i>

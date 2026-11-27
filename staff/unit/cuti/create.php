@@ -2,6 +2,7 @@
 if (session_status() !== PHP_SESSION_ACTIVE) session_start();
 // asumsi: $config (koneksi mysqli) tersedia di scope pemanggil
 require_once("../config/telegram.php");
+require_once __DIR__ . '/duration.php';
 if (!isset($_SESSION['id_user'])) {
 		echo '<script>window.location="?unit=login";</script>';
 		exit;
@@ -18,12 +19,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['save'])) {
 	$jenis_cuti = mysqli_real_escape_string($config, isset($_POST['jenis_cuti']) ? $_POST['jenis_cuti'] : '');
 	$status = 'Menunggu';
 
-	// Hitung banyak_hari secara server-side (inklusif)
-	$diff_seconds = strtotime($sampai_tanggal) - strtotime($mulai_tanggal);
-	$banyak_hari = ($diff_seconds !== false) ? intval(floor($diff_seconds / 86400) + 1) : 0;
+	// Gunakan nilai akhir pemohon, termasuk penyesuaian untuk hari libur.
+	$banyak_hari = filter_var(isset($_POST['banyak_hari']) ? $_POST['banyak_hari'] : '', FILTER_VALIDATE_INT);
+	$duration_error = cuti_validate_duration($mulai_tanggal, $sampai_tanggal, $banyak_hari);
 
 	// Basic validation
-	if (empty($mulai_tanggal) || empty($sampai_tanggal) || empty($masuk_tanggal) || $banyak_hari <= 0) {
+	if ($duration_error !== null) {
+		$error = $duration_error;
+	} elseif (empty($masuk_tanggal)) {
 		$error = 'Lengkapi semua field dengan benar.';
 	} else {
 		$sql = "INSERT INTO tb_cuti (id_user, nip, banyak_hari, mulai_tanggal, sampai_tanggal, masuk_tanggal, alasan, jenis_cuti, status_lembur) VALUES ('{$id_user}','{$nip}','{$banyak_hari}','{$mulai_tanggal}','{$sampai_tanggal}','{$masuk_tanggal}','{$alasan}','{$jenis_cuti}','{$status}');";
@@ -92,8 +95,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['save'])) {
 						<input type="text" class="form-control" value="<?php echo isset($_SESSION['nip'])?htmlspecialchars($_SESSION['nip']):''; ?>" readonly>
 					</div>
 					<div class="form-group">
-						<label>Banyak Hari</label>
-						<input type="number" id="banyak_hari" name="banyak_hari" class="form-control" min="0" value="<?php echo isset($_POST['banyak_hari'])?htmlspecialchars($_POST['banyak_hari']):'1'; ?>" readonly required>
+						<label for="banyak_hari">Banyak Hari</label>
+						<input type="number" id="banyak_hari" name="banyak_hari" class="form-control bg-white text-dark" min="1" step="1" value="<?php echo isset($_POST['banyak_hari'])?htmlspecialchars($_POST['banyak_hari']):'1'; ?>" aria-describedby="banyak_hari_help" required>
+						<small id="banyak_hari_help" class="form-text text-muted">Dihitung otomatis saat tanggal mulai atau selesai diubah. Sesuaikan manual untuk hari libur yang tidak memotong kuota cuti.</small>
 					</div>
 					<div class="row">
 						<div class="col-md-4">
@@ -161,7 +165,6 @@ var endInput = document.querySelector('input[name="sampai_tanggal"]');
 if (startInput && endInput){
 	startInput.addEventListener('change', calcDaysCreate);
 	endInput.addEventListener('change', calcDaysCreate);
-	window.addEventListener('load', calcDaysCreate);
 }
 $(document).ready(function() {
 	$('#jenis_cuti').select2({

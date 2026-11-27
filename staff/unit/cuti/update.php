@@ -1,6 +1,7 @@
 
 <?php
 if (session_status() !== PHP_SESSION_ACTIVE) session_start();
+require_once __DIR__ . '/duration.php';
 if (!isset($_SESSION['id_user'])) {
 		echo '<script>window.location="?unit=login";</script>';
 		exit;
@@ -34,11 +35,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['save'])) {
 	$alasan = mysqli_real_escape_string($config, isset($_POST['alasan'])?$_POST['alasan']:'');
 	$jenis_cuti = mysqli_real_escape_string($config, isset($_POST['jenis_cuti'])?$_POST['jenis_cuti']:'');;
 
-	// Hitung banyak_hari server-side (inklusif)
-	$diff_seconds = strtotime($sampai_tanggal) - strtotime($mulai_tanggal);
-	$banyak_hari = ($diff_seconds !== false) ? intval(floor($diff_seconds / 86400) + 1) : 0;
+	// Pertahankan penyesuaian pemohon saat pengajuan diubah.
+	$banyak_hari = filter_var(isset($_POST['banyak_hari']) ? $_POST['banyak_hari'] : '', FILTER_VALIDATE_INT);
+	$duration_error = cuti_validate_duration($mulai_tanggal, $sampai_tanggal, $banyak_hari);
 
-	if ($banyak_hari <= 0 || empty($mulai_tanggal) || empty($sampai_tanggal) || empty($masuk_tanggal)) {
+	if ($duration_error !== null) {
+		$error = $duration_error;
+	} elseif (empty($masuk_tanggal)) {
 		$error = 'Lengkapi semua field dengan benar.';
 	} else {
 		$sql = "UPDATE tb_cuti SET banyak_hari='{$banyak_hari}', mulai_tanggal='{$mulai_tanggal}', sampai_tanggal='{$sampai_tanggal}', masuk_tanggal='{$masuk_tanggal}', alasan='{$alasan}', jenis_cuti='{$jenis_cuti}' WHERE id_cuti='{$id}'";
@@ -50,6 +53,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['save'])) {
 		} else {
 			$error = 'Gagal memperbarui data.';
 		}
+	}
+	// Tampilkan kembali koreksi pemohon jika validasi gagal.
+	foreach (array('banyak_hari', 'mulai_tanggal', 'sampai_tanggal', 'masuk_tanggal', 'alasan', 'jenis_cuti') as $field) {
+		$data[$field] = isset($_POST[$field]) ? $_POST[$field] : '';
 	}
 }
 ?>
@@ -85,8 +92,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['save'])) {
 						<input type="text" class="form-control" value="<?php echo htmlspecialchars($data['nip']); ?>" readonly>
 					</div>
 					<div class="form-group">
-						<label>Banyak Hari</label>
-						<input type="number" id="banyak_hari" name="banyak_hari" class="form-control" min="0" value="<?php echo htmlspecialchars($data['banyak_hari']); ?>" readonly required>
+						<label for="banyak_hari">Banyak Hari</label>
+						<input type="number" id="banyak_hari" name="banyak_hari" class="form-control bg-white text-dark" min="1" step="1" value="<?php echo htmlspecialchars($data['banyak_hari']); ?>" aria-describedby="banyak_hari_help" required>
+						<small id="banyak_hari_help" class="form-text text-muted">Dihitung otomatis saat tanggal mulai atau selesai diubah. Sesuaikan manual untuk hari libur yang tidak memotong kuota cuti.</small>
 					</div>
 					<div class="row">
 						<div class="col-md-4">
@@ -145,6 +153,8 @@ function calcDaysUpdate(){
 		var diff = Math.floor((d2 - d1)/(1000*60*60*24)) + 1;
 		if (isNaN(diff) || diff < 0) diff = 0;
 		banyak.value = diff;
+	} else {
+		banyak.value = 0;
 	}
 }
 var sIn = document.querySelector('input[name="mulai_tanggal"]');
@@ -152,7 +162,6 @@ var eIn = document.querySelector('input[name="sampai_tanggal"]');
 if (sIn && eIn){
 	sIn.addEventListener('change', calcDaysUpdate);
 	eIn.addEventListener('change', calcDaysUpdate);
-	window.addEventListener('load', calcDaysUpdate);
 }
 $(document).ready(function() {
 	$('#jenis_cuti').select2({
@@ -160,5 +169,4 @@ $(document).ready(function() {
 		allowClear: true
 	});
 });
-</script>
 </script>

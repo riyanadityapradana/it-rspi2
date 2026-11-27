@@ -73,8 +73,9 @@ if (isset($_GET['unit'])){ $unit = $_GET['unit']; }
                 <ul class="nav nav-pills nav-sidebar flex-column" data-widget="treeview" role="menu">
                     <?php require __DIR__ . '/../staff/unit/monev/menu.php'; ?>
                     <?php require __DIR__ . '/../staff/unit/portal-tiket/menu.php'; ?>
+                    <?php require __DIR__ . '/../staff/unit/indikator-mutu-unit/menu.php'; ?>
                     <li class="nav-item menu-open">
-                        <a href="dashboard_admin.php?unit=beranda" class="nav-link<?= ($unit ?? '') === 'portal_tiket' ? '' : ' active' ?>">
+                        <a href="dashboard_admin.php?unit=beranda" class="nav-link<?= in_array($unit ?? '', ['portal_tiket', 'indikator_mutu_unit'], true) ? '' : ' active' ?>">
                             <i class="nav-icon fas fa-tachometer-alt" style="color: green;"></i>
                             <p>Dashboard</p>
                         </a>

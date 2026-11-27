@@ -1,5 +1,5 @@
 <?php
-// CAPTCHA dan pembatasan login lokal; tidak memerlukan layanan internet.
+// Helper login; CAPTCHA dan pembatasan percobaan dipakai Portal Tiket publik.
 const ITRSPI_LOGIN_DELAY = 30;
 const ITRSPI_CAPTCHA_TTL = 300;
 
@@ -121,18 +121,8 @@ function itrspi_login_post_string($key)
     return isset($_POST[$key]) && is_string($_POST[$key]) ? trim($_POST[$key]) : '';
 }
 
-function itrspi_login_reject($message, $failedLease = null)
+function itrspi_login_reject($message)
 {
-    if ($failedLease !== null) {
-        try {
-            // Hitung jeda dari saat kegagalan diketahui, termasuk jika kueri lambat.
-            $stmt = itrspi_login_security_db()->prepare('UPDATE login_attempts SET blocked_until = ? WHERE ip_hash = ? AND lease = ?');
-            $stmt->execute([time() + ITRSPI_LOGIN_DELAY, itrspi_login_ip_key(), $failedLease]);
-        } catch (Throwable $e) {
-            error_log('IT-RSPI login limiter failure: ' . $e->getMessage());
-            $message = 'Pengamanan login sedang tidak tersedia. Silakan hubungi administrator.';
-        }
-    }
     $_SESSION['itrspi_login_error'] = $message;
     header('Location: form_login.php', true, 303);
     exit;

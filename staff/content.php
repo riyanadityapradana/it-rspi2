@@ -1,5 +1,10 @@
 <?php 
 $unit = isset($_GET['unit']) ? $_GET['unit'] : '';
+if ($unit === 'indikator_mutu_unit') {
+  define('INDIKATOR_MUTU_UNIT_INTERNAL', true);
+  require_once __DIR__ . '/unit/indikator-mutu-unit/page.php';
+  return;
+}
 if ($unit === 'portal_tiket') {
   define('PORTAL_TIKET_INTERNAL', true);
   require_once __DIR__ . '/unit/portal-tiket/page.php';

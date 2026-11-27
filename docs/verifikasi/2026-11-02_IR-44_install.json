@@ -1,0 +1,126 @@
+{
+  "ticket": "IR-44",
+  "host": "192.168.1.108",
+  "database": "it-rspi",
+  "verified_at": "2026-11-02T09:20:42+08:00",
+  "mode": "--apply",
+  "sql_sha256": "1831c6dae56ad24b56c348c0f0584591daf7327192d5de5fd50c64e0689d0b2e",
+  "server": {
+    "db": "it-rspi",
+    "version": "10.4.32-MariaDB",
+    "hostname": "Win-ten",
+    "sql_mode": "NO_ZERO_IN_DATE,NO_ZERO_DATE,NO_ENGINE_SUBSTITUTION",
+    "foreign_key_checks": "1",
+    "check_constraint_checks": "1"
+  },
+  "schema": {
+    "tables": [
+      {
+        "TABLE_NAME": "master_indikator",
+        "ENGINE": "InnoDB"
+      },
+      {
+        "TABLE_NAME": "master_petugas",
+        "ENGINE": "InnoDB"
+      },
+      {
+        "TABLE_NAME": "rekap_mutu_bulanan",
+        "ENGINE": "InnoDB"
+      },
+      {
+        "TABLE_NAME": "rekap_mutu_harian",
+        "ENGINE": "InnoDB"
+      }
+    ],
+    "create": {
+      "master_indikator": "CREATE TABLE `master_indikator` (\n  `id_indikator` int(11) NOT NULL AUTO_INCREMENT,\n  `nama_indikator` varchar(255) NOT NULL,\n  `unit_id` varchar(50) NOT NULL,\n  `deskripsi_num` text DEFAULT NULL,\n  `deskripsi_denum` text DEFAULT NULL,\n  `target_operator` enum('<','<=','=','>=','>') NOT NULL,\n  `target_nilai` decimal(5,2) NOT NULL,\n  `status_aktif` tinyint(1) DEFAULT 1,\n  PRIMARY KEY (`id_indikator`),\n  CONSTRAINT `chk_master_indikator_operator` CHECK (`target_operator` in ('<','<=','=','>=','>'))\n) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci",
+      "master_petugas": "CREATE TABLE `master_petugas` (\n  `id_petugas` int(11) NOT NULL AUTO_INCREMENT,\n  `nip` varchar(50) NOT NULL,\n  `nama_lengkap` varchar(150) NOT NULL,\n  `jabatan` enum('PIC Data','Pengumpul Data','Kepala Unit IT') NOT NULL,\n  PRIMARY KEY (`id_petugas`),\n  CONSTRAINT `chk_master_petugas_jabatan` CHECK (`jabatan` in ('PIC Data','Pengumpul Data','Kepala Unit IT'))\n) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci",
+      "rekap_mutu_bulanan": "CREATE TABLE `rekap_mutu_bulanan` (\n  `id_rekap_bulanan` int(11) NOT NULL AUTO_INCREMENT,\n  `id_indikator` int(11) NOT NULL,\n  `periode_bulan` int(2) NOT NULL,\n  `periode_tahun` int(4) NOT NULL,\n  `total_num` int(11) NOT NULL,\n  `total_denum` int(11) NOT NULL,\n  `capaian_persen` decimal(5,2) NOT NULL,\n  `status_tercapai` enum('Tercapai','Tidak Tercapai') NOT NULL,\n  `analisis_masalah` text DEFAULT NULL,\n  `tindak_lanjut` text DEFAULT NULL,\n  `tanggal_laporan` date DEFAULT NULL,\n  `id_pengumpul_data` int(11) DEFAULT NULL,\n  `id_pic` int(11) DEFAULT NULL,\n  `id_kepala_unit` int(11) DEFAULT NULL,\n  PRIMARY KEY (`id_rekap_bulanan`),\n  UNIQUE KEY `unique_bulanan` (`id_indikator`,`periode_bulan`,`periode_tahun`),\n  KEY `id_pengumpul_data` (`id_pengumpul_data`),\n  KEY `id_pic` (`id_pic`),\n  KEY `id_kepala_unit` (`id_kepala_unit`),\n  CONSTRAINT `rekap_mutu_bulanan_ibfk_1` FOREIGN KEY (`id_indikator`) REFERENCES `master_indikator` (`id_indikator`),\n  CONSTRAINT `rekap_mutu_bulanan_ibfk_2` FOREIGN KEY (`id_pengumpul_data`) REFERENCES `master_petugas` (`id_petugas`),\n  CONSTRAINT `rekap_mutu_bulanan_ibfk_3` FOREIGN KEY (`id_pic`) REFERENCES `master_petugas` (`id_petugas`),\n  CONSTRAINT `rekap_mutu_bulanan_ibfk_4` FOREIGN KEY (`id_kepala_unit`) REFERENCES `master_petugas` (`id_petugas`),\n  CONSTRAINT `chk_rekap_mutu_bulanan_status` CHECK (`status_tercapai` in ('Tercapai','Tidak Tercapai'))\n) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci",
+      "rekap_mutu_harian": "CREATE TABLE `rekap_mutu_harian` (\n  `id_rekap` int(11) NOT NULL AUTO_INCREMENT,\n  `id_indikator` int(11) NOT NULL,\n  `tanggal` date NOT NULL,\n  `num` int(11) DEFAULT 0,\n  `denum` int(11) DEFAULT 0,\n  `created_at` timestamp NOT NULL DEFAULT current_timestamp(),\n  `updated_at` timestamp NOT NULL DEFAULT current_timestamp() ON UPDATE current_timestamp(),\n  PRIMARY KEY (`id_rekap`),\n  UNIQUE KEY `unique_harian` (`id_indikator`,`tanggal`),\n  CONSTRAINT `rekap_mutu_harian_ibfk_1` FOREIGN KEY (`id_indikator`) REFERENCES `master_indikator` (`id_indikator`)\n) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci"
+    },
+    "row_counts": {
+      "master_indikator": 0,
+      "master_petugas": 0,
+      "rekap_mutu_bulanan": 0,
+      "rekap_mutu_harian": 0
+    },
+    "foreign_keys": [
+      {
+        "TABLE_NAME": "rekap_mutu_bulanan",
+        "COLUMN_NAME": "id_indikator",
+        "REFERENCED_TABLE_NAME": "master_indikator",
+        "REFERENCED_COLUMN_NAME": "id_indikator"
+      },
+      {
+        "TABLE_NAME": "rekap_mutu_bulanan",
+        "COLUMN_NAME": "id_kepala_unit",
+        "REFERENCED_TABLE_NAME": "master_petugas",
+        "REFERENCED_COLUMN_NAME": "id_petugas"
+      },
+      {
+        "TABLE_NAME": "rekap_mutu_bulanan",
+        "COLUMN_NAME": "id_pengumpul_data",
+        "REFERENCED_TABLE_NAME": "master_petugas",
+        "REFERENCED_COLUMN_NAME": "id_petugas"
+      },
+      {
+        "TABLE_NAME": "rekap_mutu_bulanan",
+        "COLUMN_NAME": "id_pic",
+        "REFERENCED_TABLE_NAME": "master_petugas",
+        "REFERENCED_COLUMN_NAME": "id_petugas"
+      },
+      {
+        "TABLE_NAME": "rekap_mutu_harian",
+        "COLUMN_NAME": "id_indikator",
+        "REFERENCED_TABLE_NAME": "master_indikator",
+        "REFERENCED_COLUMN_NAME": "id_indikator"
+      }
+    ],
+    "unique_keys": [
+      {
+        "TABLE_NAME": "rekap_mutu_bulanan",
+        "INDEX_NAME": "unique_bulanan",
+        "columns_list": "id_indikator,periode_bulan,periode_tahun"
+      },
+      {
+        "TABLE_NAME": "rekap_mutu_harian",
+        "INDEX_NAME": "unique_harian",
+        "columns_list": "id_indikator,tanggal"
+      }
+    ],
+    "enum_columns": [
+      {
+        "TABLE_NAME": "master_indikator",
+        "COLUMN_NAME": "target_operator",
+        "COLUMN_TYPE": "enum('<','<=','=','>=','>')"
+      },
+      {
+        "TABLE_NAME": "master_petugas",
+        "COLUMN_NAME": "jabatan",
+        "COLUMN_TYPE": "enum('PIC Data','Pengumpul Data','Kepala Unit IT')"
+      },
+      {
+        "TABLE_NAME": "rekap_mutu_bulanan",
+        "COLUMN_NAME": "status_tercapai",
+        "COLUMN_TYPE": "enum('Tercapai','Tidak Tercapai')"
+      }
+    ],
+    "check_constraints": [
+      {
+        "TABLE_NAME": "master_indikator",
+        "CONSTRAINT_NAME": "chk_master_indikator_operator",
+        "CHECK_CLAUSE": "`target_operator` in ('<','<=','=','>=','>')"
+      },
+      {
+        "TABLE_NAME": "master_petugas",
+        "CONSTRAINT_NAME": "chk_master_petugas_jabatan",
+        "CHECK_CLAUSE": "`jabatan` in ('PIC Data','Pengumpul Data','Kepala Unit IT')"
+      },
+      {
+        "TABLE_NAME": "rekap_mutu_bulanan",
+        "CONSTRAINT_NAME": "chk_rekap_mutu_bulanan_status",
+        "CHECK_CLAUSE": "`status_tercapai` in ('Tercapai','Tidak Tercapai')"
+      }
+    ]
+  }
+}

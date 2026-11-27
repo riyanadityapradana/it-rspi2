@@ -1,4 +1,43 @@
-	<!-- Main content -->
+<?php
+if (session_status() !== PHP_SESSION_ACTIVE) session_start();
+$nip = isset($_SESSION['nip']) ? $_SESSION['nip'] : '';
+$role = isset($_SESSION['role']) ? $_SESSION['role'] : '';
+$id_user = isset($_SESSION['id_user']) ? $_SESSION['id_user'] : '';
+$showUserDropdown = ($nip === '662.140725' && strtolower($role) === 'staff');
+$selectedUser = $showUserDropdown && isset($_GET['user']) && is_string($_GET['user']) ? $_GET['user'] : $id_user;
+$dariTanggal = isset($_GET['dari_tanggal']) && is_string($_GET['dari_tanggal']) ? $_GET['dari_tanggal'] : '';
+$sampaiTanggal = isset($_GET['sampai_tanggal']) && is_string($_GET['sampai_tanggal']) ? $_GET['sampai_tanggal'] : '';
+$filterError = '';
+$validFilterDate = function ($value) {
+    if ($value === '') return true;
+    if (!preg_match('/^([0-9]{4})-([0-9]{2})-([0-9]{2})$/D', $value, $parts)) return false;
+    return checkdate((int) $parts[2], (int) $parts[3], (int) $parts[1]);
+};
+if ((isset($_GET['dari_tanggal']) && !is_string($_GET['dari_tanggal'])) ||
+    (isset($_GET['sampai_tanggal']) && !is_string($_GET['sampai_tanggal'])) ||
+    !$validFilterDate($dariTanggal) || !$validFilterDate($sampaiTanggal)) {
+    $filterError = 'Tanggal filter tidak valid. Gunakan tanggal kalender yang benar.';
+} elseif ($dariTanggal !== '' && $sampaiTanggal !== '' && $sampaiTanggal < $dariTanggal) {
+    $filterError = 'Sampai Tanggal tidak boleh lebih awal daripada Dari Tanggal.';
+}
+
+$cutiConditions = array('1=1');
+// Hak melihat pengguna lain tetap mengikuti aturan filter User yang sudah ada.
+if (!$showUserDropdown || $selectedUser !== '') {
+    $cutiConditions[] = "c.id_user = '" . mysqli_real_escape_string($config, $selectedUser) . "'";
+}
+if ($filterError !== '') {
+    $cutiConditions[] = '1=0';
+} else {
+    // Ambil semua periode cuti yang beririsan dengan rentang, termasuk batas tanggalnya.
+    if ($dariTanggal !== '') {
+        $cutiConditions[] = "c.sampai_tanggal >= '" . mysqli_real_escape_string($config, $dariTanggal) . "'";
+    }
+    if ($sampaiTanggal !== '') {
+        $cutiConditions[] = "c.mulai_tanggal <= '" . mysqli_real_escape_string($config, $sampaiTanggal) . "'";
+    }
+}
+?>
 <!-- Main content -->
 <section class="content">
 	<div class="container-fluid">
@@ -19,60 +58,38 @@
 						</div>
 						<!-- /.card-header -->
 						<div class="card-body">
-								<div class="row mb-3">
-										<?php
-										if (session_status() !== PHP_SESSION_ACTIVE) session_start();
-										$nip = isset($_SESSION['nip']) ? $_SESSION['nip'] : '';
-										$role = isset($_SESSION['role']) ? $_SESSION['role'] : '';
-										$id_user = isset($_SESSION['id_user']) ? $_SESSION['id_user'] : '';
-										$showUserDropdown = ($nip === '662.140725' && strtolower($role) === 'staff');
-										?>
+								<form method="get" id="cutiFilterForm" class="row mb-3 align-items-end">
+										<input type="hidden" name="unit" value="cuti">
 										<?php if ($showUserDropdown): ?>
 										<div class="col-md-3">
-												<label>User</label>
+												<label for="filterUser">User</label>
 												<select class="form-control" id="filterUser" name="user">
-														<option value="<?= $id_user ?>">-- Pilih User --</option>
+														<option value="">-- Pilih User --</option>
 														<?php
 														$queryUser = mysqli_query($config, "SELECT id_user, nama_lengkap FROM tb_user WHERE status = 'aktif' AND role = 'Staff' ORDER BY nama_lengkap");
 														while ($user = mysqli_fetch_array($queryUser)) {
-																$selected = (isset($_GET['user']) && $_GET['user'] == $user['id_user']) ? 'selected' : '';
-																echo "<option value=\"{$user['id_user']}\" $selected>{$user['nama_lengkap']}</option>";
+																$selected = ($selectedUser == $user['id_user']) ? 'selected' : '';
+																echo '<option value="' . htmlspecialchars($user['id_user'], ENT_QUOTES, 'UTF-8') . '" ' . $selected . '>' . htmlspecialchars($user['nama_lengkap'], ENT_QUOTES, 'UTF-8') . '</option>';
 														}
 														?>
 												</select>
 										</div>
 										<?php endif; ?>
 										<div class="col-md-3">
-												<label>Bulan</label>
-												<select class="form-control" id="filterBulan" name="bulan">
-														<option value="">-- Pilih Bulan --</option>
-														<?php
-														for ($m=1;$m<=12;$m++){
-																$nama = date('F', mktime(0,0,0,$m,1));
-																$sel = (isset($_GET['bulan']) && $_GET['bulan']==$m)?'selected':'';
-																echo "<option value=\"$m\" $sel>$nama</option>";
-														}
-														?>
-												</select>
+												<label for="filterDariTanggal">Dari Tanggal</label>
+												<input type="date" class="form-control" id="filterDariTanggal" name="dari_tanggal" value="<?= htmlspecialchars($dariTanggal, ENT_QUOTES, 'UTF-8') ?>">
 										</div>
 										<div class="col-md-3">
-												<label>Tahun</label>
-												<select class="form-control" id="filterTahun" name="tahun">
-														<option value="">-- Pilih Tahun --</option>
-														<?php
-														$tahunSekarang = date('Y');
-														for ($i = $tahunSekarang; $i >= $tahunSekarang - 10; $i--) {
-																$selected = (isset($_GET['tahun']) && $_GET['tahun'] == $i) ? 'selected' : '';
-																echo "<option value=\"$i\" $selected>$i</option>";
-														}
-														?>
-												</select>
+												<label for="filterSampaiTanggal">Sampai Tanggal</label>
+												<input type="date" class="form-control" id="filterSampaiTanggal" name="sampai_tanggal" value="<?= htmlspecialchars($sampaiTanggal, ENT_QUOTES, 'UTF-8') ?>">
 										</div>
 										<div class="col-md-1">
-												<label>&nbsp;</label>
-												<button type="button" class="btn btn-primary form-control" id="btnFilter">Filter</button>
+												<button type="submit" class="btn btn-primary form-control" id="btnFilter">Filter</button>
 										</div>
-								</div>
+								</form>
+								<?php if ($filterError !== ''): ?>
+									<div class="alert alert-danger" role="alert"><?= htmlspecialchars($filterError, ENT_QUOTES, 'UTF-8') ?></div>
+								<?php endif; ?>
 								<hr>
 								<table id="example1" class="table table-bordered table-striped">
 										<thead style="background:rgb(129, 2, 0, 1)">
@@ -90,18 +107,7 @@
 										</thead>
 										<tbody>
 										<?php
-										$bulan = isset($_GET['bulan']) && $_GET['bulan'] != '' ? $_GET['bulan'] : date('m');
-										$tahun = isset($_GET['tahun']) && $_GET['tahun'] != '' ? $_GET['tahun'] : date('Y');
-
-										if (session_status() !== PHP_SESSION_ACTIVE) session_start();
-										$nip = isset($_SESSION['nip']) ? $_SESSION['nip'] : '';
-										$role = isset($_SESSION['role']) ? $_SESSION['role'] : '';
-										$id_user = isset($_SESSION['id_user']) ? $_SESSION['id_user'] : '';
-										$showUserDropdown = ($nip === '662.140725' && strtolower($role) === 'staff');
-										$selectedUser = $showUserDropdown ? (isset($_GET['user']) ? $_GET['user'] : $id_user) : $id_user;
-										$userFilter = $selectedUser ? " AND c.id_user = '".mysqli_real_escape_string($config, $selectedUser)."'" : "";
-
-										$query = mysqli_query($config, "SELECT c.*, u.nama_lengkap, u.nip FROM tb_cuti c JOIN tb_user u ON c.id_user = u.id_user WHERE MONTH(mulai_tanggal) = '$bulan' AND YEAR(mulai_tanggal) = '$tahun' $userFilter ORDER BY mulai_tanggal DESC") or die(mysqli_error($config));
+										$query = mysqli_query($config, "SELECT c.*, u.nama_lengkap, u.nip FROM tb_cuti c JOIN tb_user u ON c.id_user = u.id_user WHERE " . implode(' AND ', $cutiConditions) . " ORDER BY c.mulai_tanggal DESC") or die(mysqli_error($config));
 										$n=1;
 										while ($data=mysqli_fetch_array($query)) {
 												$nn = $n++;
@@ -158,18 +164,31 @@
 </section>
 
 <script>
-document.getElementById('btnFilter').addEventListener('click', function() {
-		var bulan = document.getElementById('filterBulan').value;
-		var tahun = document.getElementById('filterTahun').value;
-		var user = document.getElementById('filterUser') ? document.getElementById('filterUser').value : '';
-		if (bulan == '' || tahun == '') {
-				alert('Silahkan pilih bulan dan tahun');
-				return;
+(function () {
+	var form = document.getElementById('cutiFilterForm');
+	var start = document.getElementById('filterDariTanggal');
+	var end = document.getElementById('filterSampaiTanggal');
+	function validateRange() {
+		end.min = start.value;
+		end.setCustomValidity(start.value && end.value && end.value < start.value
+			? 'Sampai Tanggal tidak boleh lebih awal daripada Dari Tanggal.' : '');
+	}
+	[start, end].forEach(function (input) {
+		input.addEventListener('input', validateRange);
+		input.addEventListener('change', validateRange);
+		input.addEventListener('click', function () {
+			if (typeof input.showPicker === 'function') {
+				try { input.showPicker(); } catch (e) { /* Kalender bawaan tetap tersedia. */ }
+			}
+		});
+	});
+	form.addEventListener('submit', function (event) {
+		validateRange();
+		if (!form.checkValidity()) {
+			event.preventDefault();
+			form.reportValidity();
 		}
-		var url = '?unit=cuti&bulan=' + bulan + '&tahun=' + tahun;
-		if (user !== '') {
-				url += '&user=' + user;
-		}
-		window.location.href = url;
-});
+	});
+	validateRange();
+})();
 </script>

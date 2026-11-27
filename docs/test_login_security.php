@@ -57,9 +57,6 @@ PHP
 file_put_contents($root . '/fixture.php', <<<'PHP'
 <?php
 session_start();
-if (isset($_GET['expire'])) {
-    foreach ($_SESSION['itrspi_login_captchas'] as &$challenge) { $challenge['expires'] = time() - 1; }
-}
 header('Content-Type: application/json');
 echo json_encode($_SESSION);
 PHP
@@ -107,10 +104,7 @@ function form(&$cookie)
 {
     $page = request($cookie, '/main_login/form_login.php');
     preg_match('/name="csrf_token" value="([^"]+)"/', $page['body'], $csrf);
-    preg_match('/name="captcha_id" value="([^"]+)"/', $page['body'], $id);
-    $session = json_decode(request($cookie, '/fixture.php')['body'], true);
-    return ['csrf_token' => $csrf[1], 'captcha_id' => $id[1],
-        'captcha' => $session['itrspi_login_captchas'][$id[1]]['code'],
+    return ['csrf_token' => $csrf[1],
         'username' => 'demo', 'password' => 'correct-password'];
 }
 
@@ -122,7 +116,6 @@ function store()
     return $db;
 }
 
-function resetWait() { store()->exec('DELETE FROM login_attempts'); }
 function databaseOpens() {
     global $root;
     return file_exists($root . '/db-opened') ? strlen(file_get_contents($root . '/db-opened')) : 0;
@@ -147,150 +140,107 @@ try {
         if ($probe) { fclose($probe); break; }
         usleep(100000);
     }
+    // Simulasikan catatan blokir lama; login baru harus mengabaikannya.
+    $db = store();
+    $db->exec('CREATE TABLE login_attempts (ip_hash TEXT PRIMARY KEY, blocked_until INTEGER NOT NULL, lease TEXT NOT NULL)');
+    $db->prepare('INSERT INTO login_attempts VALUES (?, ?, ?)')->execute([hash('sha256', '127.0.0.1'), time() + 300, 'old-lock']);
     $cookie = '';
     $a = form($cookie);
     $page = request($cookie, '/main_login/form_login.php');
     check($page['status'] === 200 && strpos($page['headers'], 'no-store') !== false, 'form dan token tidak di-cache');
-    $image = request($cookie, '/main_login/captcha.php?id=' . $a['captcha_id']);
-    check($image['status'] === 200 && substr($image['body'], 0, 8) === "\x89PNG\r\n\x1a\n", 'CAPTCHA berupa PNG dan kode tab sebelumnya tetap berlaku');
-    check(strpos($image['headers'], 'no-store') !== false, 'gambar CAPTCHA tidak di-cache');
-    $otherCookie = '';
-    check(request($otherCookie, '/main_login/captcha.php?id=' . $a['captcha_id'])['status'] === 404, 'CAPTCHA terikat sesi');
+    check(stripos($page['body'], 'captcha') === false && strpos($page['body'], 'loginCooldown') === false
+        && strpos($page['body'], '30 detik') === false && strpos($page['body'], 'setInterval') === false,
+        'form tanpa CAPTCHA, hitung mundur, atau keterangan jeda');
+    check(strpos($page['body'], 'id="loginButton">Login') !== false, 'tombol login aktif meskipun ada blokir lama');
+    check(!isset(json_decode(request($cookie, '/fixture.php')['body'], true)['itrspi_login_captchas']), 'form tidak membuat challenge CAPTCHA');
     check(request($cookie, '/main_login/form_login_action.php')['status'] === 302, 'GET handler tidak memproses login');
-    $invalidCsrf = $a;
-    $invalidCsrf['csrf_token'] = 'forged';
+    $invalidCsrf = $a; $invalidCsrf['csrf_token'] = 'forged';
     request($cookie, '/main_login/form_login_action.php', $invalidCsrf);
-    check(databaseOpens() === 0 && (int) store()->query('SELECT COUNT(*) FROM login_attempts')->fetchColumn() === 0,
-        'CSRF palsu ditolak sebelum kueri kredensial');
-
-    $badCaptcha = $a;
-    $badCaptcha['captcha'] = 'WRONG';
-    request($cookie, '/main_login/form_login_action.php', $badCaptcha);
-    $until = (int) store()->query('SELECT blocked_until FROM login_attempts')->fetchColumn();
-    check($until - time() >= 29 && databaseOpens() === 0, 'CAPTCHA salah memulai jeda 30 detik tanpa kueri kredensial');
+    check(databaseOpens() === 0, 'CSRF palsu ditolak sebelum kueri kredensial');
+    foreach ([['username'=>''], ['password'=>''], ['username'=>['invalid']], ['password'=>['invalid']],
+        ['username'=>str_repeat('x', 256)], ['password'=>str_repeat('x', 4097)], ['csrf_token'=>['invalid']]] as $invalid) {
+        $before = databaseOpens();
+        $result = request($cookie, '/main_login/form_login_action.php', array_merge($a, $invalid));
+        check($result['status'] === 303 && databaseOpens() === $before, 'input kosong, array, atau terlalu panjang ditolak sebelum kueri');
+    }
+    for ($i = 0; $i < 3; $i++) {
+        $before = databaseOpens();
+        $wrong = array_merge($a, ['password'=>'wrong-password']);
+        $result = request($cookie, '/main_login/form_login_action.php', $wrong);
+        check($result['status'] === 303 && stripos($result['headers'], 'Retry-After:') === false && databaseOpens() === $before + 1,
+            'password salah dapat langsung dicoba ulang tanpa jeda, percobaan ' . ($i + 1));
+    }
+    check(file_get_contents($root . '/bound-username') === 'demo', 'username formulir tidak tertimpa kredensial koneksi database');
+    check(empty(json_decode(request($cookie, '/fixture.php')['body'], true)['id_user']), 'password salah tidak membuat sesi login');
     $page = request($cookie, '/main_login/form_login.php');
-    check(strpos($page['body'], 'id="loginButton" disabled') !== false && strpos($page['body'], 'Kode CAPTCHA salah') !== false,
-        'refresh menampilkan pesan, hitung mundur, dan tombol terkunci');
-    $newCookie = '';
-    $b = form($newCookie);
-    $b['username'] = 'different-user';
-    $blocked = request($newCookie, '/main_login/form_login_action.php', $b, ['X-Forwarded-For: 203.0.113.99']);
-    check($blocked['status'] === 303 && strpos($blocked['headers'], 'Retry-After:') !== false && databaseOpens() === 0,
-        'sesi baru, username berbeda, header IP palsu, dan POST langsung tetap dibatasi');
-    check((int) store()->query('SELECT blocked_until FROM login_attempts')->fetchColumn() === $until,
-        'percobaan selama jeda tidak memperpanjang waktu');
-    check(isset(json_decode(request($newCookie, '/fixture.php')['body'], true)['itrspi_login_captchas'][$b['captcha_id']]),
-        'percobaan saat jeda tidak menghabiskan CAPTCHA yang belum dipakai');
-
-    echo 'Menunggu batas 30 detik asli...' . PHP_EOL;
-    while (time() <= $until) { usleep(200000); }
-    $b['username'] = 'demo';
-    $b['password'] = 'wrong-password';
-    $b['captcha'] = strtolower($b['captcha']);
-    request($newCookie, '/main_login/form_login_action.php', $b);
-    check(databaseOpens() === 1 && (int) store()->query('SELECT blocked_until FROM login_attempts')->fetchColumn() > time(),
-        'setelah 30 detik boleh mencoba; CAPTCHA huruf kecil diterima dan password salah memulai jeda baru');
-    check(file_get_contents($root . '/bound-username') === 'demo',
-        'username formulir tidak tertimpa variabel username koneksi database');
-    $session = json_decode(request($newCookie, '/fixture.php')['body'], true);
-    check(empty($session['id_user']), 'password salah tidak membuat sesi login');
-    resetWait();
-    request($newCookie, '/main_login/form_login_action.php', $b);
-    check(databaseOpens() === 1, 'CAPTCHA yang sudah dipakai tidak dapat diulang');
-
-    resetWait();
-    $expired = form($cookie);
-    request($cookie, '/fixture.php?expire=1');
-    request($cookie, '/main_login/form_login_action.php', $expired);
-    check(databaseOpens() === 1 && store()->query('SELECT COUNT(*) FROM login_attempts')->fetchColumn() == 1,
-        'CAPTCHA kedaluwarsa ditolak dan memulai jeda');
-    resetWait();
-    $missing = form($cookie);
-    unset($missing['captcha']);
-    request($cookie, '/main_login/form_login_action.php', $missing);
-    check(databaseOpens() === 1, 'menghapus field CAPTCHA tidak melewati pemeriksaan');
-    resetWait();
-    $malformed = form($cookie);
-    $malformed['captcha'] = ['invalid'];
-    $malformed['username'] = ['invalid'];
-    check(request($cookie, '/main_login/form_login_action.php', $malformed)['status'] === 303 && databaseOpens() === 1,
-        'payload array ditolak tanpa fatal error');
-
-    resetWait();
-    $success = form($cookie);
-    $oldCookie = $cookie;
+    check(strpos($page['body'], 'Username atau password tidak valid.') !== false
+        && strpos($page['body'], 'id="loginButton">Login') !== false && strpos($page['body'], 'value="demo"') !== false,
+        'setelah gagal, pesan dan username ditampilkan dengan tombol aktif');
+    $success = form($cookie); $oldCookie = $cookie;
     $result = request($cookie, '/main_login/form_login_action.php', $success);
     $session = json_decode(request($cookie, '/fixture.php')['body'], true);
     check(strpos($result['headers'], '../staff/dashboard_staff.php?unit=beranda') !== false && $cookie !== $oldCookie,
-        'login benar menuju beranda dan mengganti ID sesi');
+        'password benar langsung berhasil setelah salah tanpa CAPTCHA dan merotasi sesi');
     check($session['id_user'] === 17 && $session['role'] === 'Staff' && $session['nip'] === '123456'
         && $session['email'] === 'test@example.invalid' && array_key_exists('foto', $session) && $session['status'] === 'Aktif',
-        'seluruh identitas dan hak akses Staff dipertahankan');
-    check(store()->query('SELECT COUNT(*) FROM login_attempts')->fetchColumn() == 0 && !isset($session['itrspi_login_captchas'], $session['itrspi_login_csrf']),
-        'login berhasil menghapus jeda dan challenge');
+        'identitas dan hak akses Staff dipertahankan');
+    check(!isset($session['itrspi_login_csrf'], $session['itrspi_login_error']), 'login berhasil membersihkan token dan pesan formulir');
+    check(store()->query('SELECT lease FROM login_attempts')->fetchColumn() === 'old-lock', 'login tidak membaca atau mengubah reservasi pembatasan lama');
 
-    // Proses PHP berbeda mensimulasikan worker/sesi yang mencoba bersamaan.
-    $workers = [];
-    $workerCode = '$_SERVER["REMOTE_ADDR"]="198.51.100.27"; require ' . var_export($root . '/main_login/login_security.php', true)
-        . '; echo json_encode(itrspi_login_reserve_attempt());';
-    for ($i = 0; $i < 8; $i++) {
-        $process = proc_open([PHP_BINARY, '-r', $workerCode], [0 => ['pipe', 'r'], 1 => ['pipe', 'w'], 2 => ['file', $log, 'a']], $workerPipes);
-        fclose($workerPipes[0]);
-        $workers[] = [$process, $workerPipes[1]];
-    }
-    $allowed = 0;
-    foreach ($workers as [$process, $output]) {
-        $value = json_decode(stream_get_contents($output), true);
-        fclose($output);
-        $exit = proc_close($process);
-        if ($exit !== 0 || !is_array($value)) { throw new RuntimeException('Worker gagal'); }
-        if ($value['wait'] === 0) { $allowed++; }
-    }
-    check($allowed === 1, 'delapan worker bersamaan hanya mendapat satu reservasi');
-    $anotherCookie = '';
-    $another = form($anotherCookie);
-    request($anotherCookie, '/main_login/form_login_action.php', array_merge($another, ['captcha' => 'WRONG']));
-    check(store()->query('SELECT COUNT(*) FROM login_attempts')->fetchColumn() == 2, 'IP berbeda memiliki jeda sendiri');
-    resetWait();
-
-    $headCookie = '';
-    $head = form($headCookie);
-    $head['username'] = 'head';
+    $headCookie = ''; $head = form($headCookie); $head['username'] = 'head';
     $headResult = request($headCookie, '/main_login/form_login_action.php', $head);
-    $headSession = json_decode(request($headCookie, '/fixture.php')['body'], true);
     check(strpos($headResult['headers'], '../admin/dashboard_admin.php?unit=beranda') !== false
-        && $headSession['role'] === 'Kepala Ruangan', 'Kepala Ruangan diarahkan ke dashboard admin');
-    $invalidRoleCookie = '';
-    $invalidRole = form($invalidRoleCookie);
-    $invalidRole['username'] = 'unknown-role';
-    request($invalidRoleCookie, '/main_login/form_login_action.php', $invalidRole);
-    $invalidRoleSession = json_decode(request($invalidRoleCookie, '/fixture.php')['body'], true);
-    check(empty($invalidRoleSession['id_user']) && store()->query('SELECT COUNT(*) FROM login_attempts')->fetchColumn() == 1,
-        'role tidak dikenal ditolak sebelum membuat sesi dan dikenai jeda');
-    resetWait();
-    $spaceCookie = '';
-    $space = form($spaceCookie);
-    $space['username'] = 'spaced';
-    $space['password'] = ' correct-password ';
+        && json_decode(request($headCookie, '/fixture.php')['body'], true)['role'] === 'Kepala Ruangan', 'Kepala Ruangan menuju dashboard admin');
+    $roleCookie = ''; $role = form($roleCookie); $role['username'] = 'unknown-role';
+    request($roleCookie, '/main_login/form_login_action.php', $role);
+    check(empty(json_decode(request($roleCookie, '/fixture.php')['body'], true)['id_user']), 'role tidak dikenal ditolak sebelum membuat sesi');
+    $spaceCookie = ''; $space = form($spaceCookie);
+    $space['username'] = 'spaced'; $space['password'] = ' correct-password ';
     request($spaceCookie, '/main_login/form_login_action.php', $space);
-    check(json_decode(request($spaceCookie, '/fixture.php')['body'], true)['username'] === 'spaced',
-        'spasi yang menjadi bagian password tetap dapat digunakan');
-    $injectionCookie = '';
-    $injection = form($injectionCookie);
-    $injection['username'] = "' OR 1=1 -- ";
+    check(json_decode(request($spaceCookie, '/fixture.php')['body'], true)['username'] === 'spaced', 'spasi dalam password dipertahankan');
+    $injectionCookie = ''; $injection = form($injectionCookie); $injection['username'] = "' OR 1=1 -- ";
     request($injectionCookie, '/main_login/form_login_action.php', $injection);
     check(empty(json_decode(request($injectionCookie, '/fixture.php')['body'], true)['id_user'])
-        && file_get_contents($root . '/bound-username') === trim($injection['username']),
-        'payload SQL injection diperlakukan sebagai nilai username biasa');
-    resetWait();
-    $beforeUnavailable = databaseOpens();
+        && file_get_contents($root . '/bound-username') === trim($injection['username']), 'payload SQL injection menjadi nilai parameter biasa');
+
+    $db = null;
     rename($root . '/storage/login-security', $root . '/storage/unavailable');
-    $unavailable = request($anotherCookie, '/main_login/form_login.php');
-    $rejected = request($anotherCookie, '/main_login/form_login_action.php', $another);
-    check(strpos($unavailable['body'], 'Pengamanan login sedang tidak tersedia') !== false
-        && strpos($unavailable['body'], 'id="loginButton" disabled') !== false && $rejected['status'] === 303 && databaseOpens() === $beforeUnavailable,
-        'penyimpanan rusak menolak login dengan pesan umum');
+    $noStorageCookie = ''; $withoutStorage = form($noStorageCookie);
+    $noStoragePage = request($noStorageCookie, '/main_login/form_login.php');
+    $withoutStorage['captcha'] = ['unused']; $withoutStorage['captcha_id'] = ['unused'];
+    $result = request($noStorageCookie, '/main_login/form_login_action.php', $withoutStorage);
+    check($noStoragePage['status'] === 200 && strpos($noStoragePage['body'], 'id="loginButton">Login') !== false
+        && strpos($result['headers'], '../staff/dashboard_staff.php?unit=beranda') !== false,
+        'form dan login bekerja tanpa penyimpanan pembatasan dan tanpa memproses field CAPTCHA lama');
     rename($root . '/storage/unavailable', $root . '/storage/login-security');
+
+    // Helper CAPTCHA/pembatasan milik Portal Tiket tetap tersedia dan bekerja.
+    // Proses tersendiri menutup handle SQLite sebelum fixture dibersihkan di Windows.
+    file_put_contents($root . '/portal-helper.php', <<<'PHP'
+<?php
+require_once __DIR__ . '/main_login/login_security.php';
+$_SESSION = []; $_SERVER['REMOTE_ADDR'] = '192.0.2.123';
+$captchaId = itrspi_login_create_captcha('pt_access_captchas');
+$code = $_SESSION['pt_access_captchas'][$captchaId]['code'];
+$captchaOk = strlen($code) === 5 && itrspi_login_check_captcha($captchaId, strtolower($code), 'pt_access_captchas')
+    && !itrspi_login_check_captcha($captchaId, $code, 'pt_access_captchas');
+$portalStore = __DIR__ . '/storage/portal-attempts.sqlite';
+$attempt = itrspi_login_reserve_attempt($portalStore);
+$second = itrspi_login_reserve_attempt($portalStore);
+$delayOk = $attempt['wait'] === 0 && $second['wait'] >= 29;
+itrspi_login_clear_attempt($attempt['lease'], $portalStore);
+echo json_encode([$captchaOk, $delayOk, itrspi_login_wait($portalStore) === 0]);
+PHP
+    );
+    $worker = proc_open([PHP_BINARY, $root . '/portal-helper.php'],
+        [0 => ['pipe', 'r'], 1 => ['pipe', 'w'], 2 => ['file', $log, 'a']], $workerPipes);
+    fclose($workerPipes[0]);
+    $portalChecks = json_decode(stream_get_contents($workerPipes[1]), true);
+    fclose($workerPipes[1]);
+    if (proc_close($worker) !== 0 || !is_array($portalChecks)) throw new RuntimeException('Portal helper fixture gagal');
+    check($portalChecks[0], 'helper CAPTCHA portal tetap menerima kode sekali pakai');
+    check($portalChecks[1], 'helper jeda portal tetap berlaku pada penyimpanan terpisah');
+    check($portalChecks[2], 'helper jeda portal dapat dibersihkan setelah berhasil');
     echo 'Selesai: ' . $checks . ' pemeriksaan lulus. Database asli tidak diakses.' . PHP_EOL;
 } catch (Throwable $e) {
     $failed = true;

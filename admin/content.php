@@ -1,4 +1,9 @@
 <?php
+if (($_GET['unit'] ?? '') === 'indikator_mutu_unit') {
+  define('INDIKATOR_MUTU_UNIT_INTERNAL', true);
+  require_once __DIR__ . '/../staff/unit/indikator-mutu-unit/page.php';
+  return;
+}
 if (($_GET['unit'] ?? '') === 'portal_tiket') {
   define('PORTAL_TIKET_INTERNAL', true);
   require_once __DIR__ . '/../staff/unit/portal-tiket/page.php';

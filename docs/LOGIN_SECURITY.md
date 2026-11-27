@@ -1,30 +1,18 @@
-# CAPTCHA dan pembatasan login
+# Login IT-RSPI
 
-Form `main_login/form_login.php` memerlukan CAPTCHA gambar lokal dan token CSRF. Kode terdiri dari 5 karakter, tidak peka huruf besar/kecil, berlaku 5 menit, dan hanya dapat digunakan sekali. Tautan **Ganti kode CAPTCHA** mengambil kode baru tanpa menghapus username/password yang sedang diketik. Lima tab dapat memiliki kode masing-masing.
+Form `main_login/form_login.php` menggunakan username/password dan token CSRF, tanpa CAPTCHA atau jeda setelah percobaan gagal. Jika password salah, pengguna menerima pesan kesalahan dan dapat langsung mencoba kembali. Form mempertahankan username, mengosongkan password, dan menampilkan tombol Login yang aktif.
 
-CAPTCHA, username/password, atau role yang tidak valid memicu jeda **30 detik** berdasarkan IP koneksi langsung. Hitung mundur menonaktifkan tombol login dan mengaktifkannya kembali saat selesai. Server juga menolak POST langsung selama jeda. Refresh, ganti sesi/browser, ganti username, dan ganti CAPTCHA tidak menghapus jeda. Percobaan ketika masih terkunci tidak memperpanjangnya dan tidak menghabiskan CAPTCHA. Pengguna di balik NAT/proxy dengan IP sama berbagi jeda. Header `X-Forwarded-For` tidak dipercaya. Token CSRF tidak valid ditolak sebelum pemeriksaan kredensial.
+Server tidak membuat atau membaca reservasi pembatasan login. Catatan blokir lama di `storage/login-security/attempts.sqlite` tidak menghalangi percobaan baru. Login tidak membutuhkan GD, PDO SQLite, atau direktori penyimpanan pembatasan.
 
-Login berhasil merotasi ID sesi, membersihkan CAPTCHA dan reservasi percobaan, menyimpan identitas pengguna yang sama seperti sebelumnya, lalu mengarahkan **Staff** ke dashboard staff dan **Kepala Ruangan** ke dashboard admin. Role lain ditolak sebelum sesi pengguna dibuat. Verifikasi password tetap memakai `password_verify`; spasi pada password dipertahankan. Query username memakai parameter terikat. Pesan username/password salah dibuat sama untuk menghindari pengungkapan keberadaan akun.
+Token CSRF, validasi input, query username dengan parameter terikat, dan `password_verify` tetap berlaku. Spasi yang menjadi bagian password dipertahankan. Variabel `$loginUsername` dan `$loginPassword` terpisah dari kredensial koneksi database agar tidak tertimpa saat `koneksi.php` dimuat.
 
-Input formulir memakai `$loginUsername` dan `$loginPassword`, terpisah dari `$username`/`$password` koneksi database. Pengujian meniru variabel koneksi tersebut agar pemuatan `koneksi.php` tidak menimpa kredensial formulir.
+Login berhasil merotasi ID sesi dan menyimpan identitas pengguna, lalu mengarahkan **Staff** ke dashboard staff dan **Kepala Ruangan** ke dashboard admin. Role lain ditolak sebelum sesi pengguna dibuat. Pesan username/password salah menggunakan pesan yang sama.
 
-## Kebutuhan lingkungan
+Form, token, dan respons login menggunakan header tanpa cache. Tombol dinonaktifkan hanya selama pengiriman formulir untuk mencegah klik ganda; halaman yang dimuat setelah kegagalan langsung mengaktifkannya kembali. Pendaftaran Staff dan calon pegawai tetap tersedia melalui modal registrasi.
 
-Portal publik menggunakan pembuat/pemeriksa kode, renderer PNG, dan algoritma
-pembatasan yang sama dari `login_security.php`. Parameter opsional mengizinkan
-namespace challenge dan file SQLite terpisah; pemanggilan login lama tetap
-memakai nilai bawaan. Cookie/sesi publik serta SQLite portal berada di
-`storage/portal-security/`, sehingga kegagalan CAPTCHA portal tidak mengunci
-login IT. Rincian alur dan pengujiannya ada di
-[dokumentasi portal](PORTAL_TIKET_LAYANAN_IT.md#captcha-sebelum-akses-portal-publik).
+## Portal Tiket publik
 
-- PHP dengan ekstensi **GD** dan **PDO SQLite**.
-- Izin tulis akun Apache pada `storage/login-security/`.
-- Apache harus menerapkan `.htaccess` pada direktori tersebut (`Require all denied`). Pada server lain, blokir akses HTTP ke direktori ini melalui konfigurasi server.
-
-`attempts.sqlite` dibuat otomatis; isinya hanya hash IP, batas waktu jeda, dan token reservasi. Data pembatasan terpisah dari proyek `aptd_rspi`. Tidak ada perubahan skema atau isi `tb_user`. Penyimpanan/ekstensi pengamanan yang tidak tersedia membuat form menolak login dengan pesan umum; rincian masuk log PHP.
-
-Halaman pendaftaran Staff dan calon pegawai tetap dapat dibuka melalui modal registrasi. Modul ini mengamankan alur login yang sudah ada untuk `tb_user`; tidak menambahkan alur autentikasi calon pegawai.
+Portal Tiket tetap menggunakan helper CAPTCHA, renderer PNG, dan pembatasan percobaan dari `main_login/login_security.php`, dengan sesi dan penyimpanan terpisah di `storage/portal-security/`. Helper tersebut tetap memerlukan GD dan PDO SQLite untuk portal. Rincian alurnya ada di [dokumentasi portal](PORTAL_TIKET_LAYANAN_IT.md#captcha-sebelum-akses-portal-publik).
 
 ## Verifikasi
 
@@ -34,4 +22,4 @@ Jalankan dari direktori proyek:
 C:\xampp\php\php.exe docs/test_login_security.php
 ```
 
-Pengujian menggunakan salinan sementara, sesi sendiri, SQLite terisolasi, dan koneksi pengguna simulasi; database aplikasi asli tidak diakses. Cakupan meliputi CAPTCHA, CSRF, jeda 30 detik aktual, pergantian sesi, percobaan bersamaan, kedua peran pengguna, password dengan spasi, payload SQL injection, dan penolakan jika penyimpanan tidak tersedia.
+Pengujian memakai salinan sementara, sesi sendiri, penyimpanan SQLite terisolasi, dan koneksi pengguna simulasi; database aplikasi asli tidak diakses. Cakupannya meliputi form tanpa CAPTCHA, pengulangan password salah tanpa jeda, blokir lama yang diabaikan, CSRF, kedua role, rotasi sesi, password dengan spasi, SQL injection, login tanpa penyimpanan pembatasan, serta helper CAPTCHA dan jeda Portal Tiket.

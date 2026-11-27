@@ -16,7 +16,7 @@ Aplikasi PHP untuk layanan dan pekerjaan tim IT RSPI, dijalankan melalui Apache/
 
 Portal publik: `/it-rspi2/portal-tiket/`. Login: `/it-rspi2/main_login/form_login.php`.
 
-Login menggunakan CAPTCHA lokal dan jeda 30 detik setelah percobaan gagal. Lihat [panduan pengamanan login](docs/LOGIN_SECURITY.md) untuk perilaku, kebutuhan ekstensi/penyimpanan, dan pengujian.
+Login memakai username/password dan token CSRF, tanpa CAPTCHA atau jeda setelah percobaan gagal. Lihat [panduan login](docs/LOGIN_SECURITY.md) untuk perilaku dan pengujian.
 
 Panduan: [Portal Tiket](docs/PORTAL_TIKET_LAYANAN_IT.md), [Monev](docs/MONEV_KEAMANAN.md), [catatan perapian dan pemeriksaan aset](docs/PEMBERSIHAN_PROYEK.md).
 
