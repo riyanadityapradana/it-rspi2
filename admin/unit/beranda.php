@@ -132,16 +132,6 @@ if ($resultTrenCuti) {
   }
 }
 
-$kondisiLabels = [];
-$kondisiData = [];
-$sqlKondisiBarang = "SELECT kondisi, COUNT(*) as total FROM tb_barang GROUP BY kondisi ORDER BY kondisi ASC";
-$resultKondisiBarang = mysqli_query($config, $sqlKondisiBarang);
-if ($resultKondisiBarang) {
-  while ($row = mysqli_fetch_assoc($resultKondisiBarang)) {
-    $kondisiLabels[] = ucfirst($row['kondisi'] ? $row['kondisi'] : 'Tidak diketahui');
-    $kondisiData[] = (int)$row['total'];
-  }
-}
 $portalTicketCounts = ['Menunggu Analisis' => 0, 'Dikerjakan' => 0, 'Selesai' => 0];
 $portalTicketAvailable = false;
 try {
@@ -150,6 +140,16 @@ try {
   $portalTicketAvailable = true;
 } catch (Throwable $e) {
   error_log('Portal ticket dashboard summary unavailable.');
+}
+$portalYearActivity = ['year' => (int) $tahun, 'months' => array_fill(0, 12, 0), 'total' => 0];
+$portalYearActivityAvailable = false;
+if ($portalTicketAvailable) {
+  try {
+    $portalYearActivity = pti_dashboard_yearly_activity($config, $_SESSION, $tahun);
+    $portalYearActivityAvailable = true;
+  } catch (Throwable $e) {
+    error_log('Portal ticket yearly activity unavailable.');
+  }
 }
 ?>
 <style>
@@ -504,14 +504,7 @@ try {
     </div>
   </div>
   <div class="col-lg-4 d-flex">
-    <div class="card equal-card w-100">
-      <div class="card-header">
-        <h5 class="mb-0"><i class="fas fa-chart-pie me-2"></i>Kondisi Barang</h5>
-      </div>
-      <div class="card-body chart-card-body">
-        <canvas id="barangConditionChart"></canvas>
-      </div>
-    </div>
+    <?php require __DIR__ . '/portal-ticket-year-trend.php'; ?>
   </div>
 </div>
 <div class="row mb-3">
@@ -616,14 +609,12 @@ try {
     </div>
   </div>
 </div>
-<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+<script src="../assets/dist/js/chart4.js"></script>
 <script>
 const bulanLabels = <?php echo json_encode($namaBulan); ?>;
 const trenPengajuan = <?php echo json_encode($trenPengajuan); ?>;
 const trenLembur = <?php echo json_encode($trenLembur); ?>;
 const trenCuti = <?php echo json_encode($trenCuti); ?>;
-const kondisiLabels = <?php echo json_encode($kondisiLabels); ?>;
-const kondisiData = <?php echo json_encode($kondisiData); ?>;
 
 const activityTrendCtx = document.getElementById('activityTrendChart');
 if (activityTrendCtx) {
@@ -681,31 +672,8 @@ if (activityTrendCtx) {
   });
 }
 
-const barangConditionCtx = document.getElementById('barangConditionChart');
-if (barangConditionCtx) {
-  new Chart(barangConditionCtx, {
-    type: 'doughnut',
-    data: {
-      labels: kondisiLabels,
-      datasets: [{
-        data: kondisiData,
-        backgroundColor: ['#28a745', '#dc3545', '#ffc107', '#17a2b8', '#6f42c1', '#fd7e14'],
-        borderWidth: 2,
-        borderColor: '#ffffff'
-      }]
-    },
-    options: {
-      responsive: true,
-      maintainAspectRatio: false,
-      plugins: {
-        legend: {
-          position: 'bottom'
-        }
-      }
-    }
-  });
-}
 </script>
+<script src="../assets/dist/js/portal-ticket-year-trend.js"></script>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/fullcalendar@6.1.8/index.global.min.css">
 <script src="https://cdn.jsdelivr.net/npm/fullcalendar@6.1.8/index.global.min.js"></script>
 <script>

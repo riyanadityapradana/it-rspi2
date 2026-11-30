@@ -56,6 +56,11 @@ function ptd_render($counts, $available = true) {
     $portalTicketCounts = $counts; $portalTicketAvailable = $available;
     ob_start(); require $project . '/staff/unit/portal-tiket/dashboard_chart.php'; return ob_get_clean();
 }
+function ptd_render_year($activity, $available = true) {
+    global $project;
+    $portalYearActivity = $activity; $portalYearActivityAvailable = $available;
+    ob_start(); require $project . '/admin/unit/portal-ticket-year-trend.php'; return ob_get_clean();
+}
 try {
     $empty = ['Menunggu Analisis'=>0, 'Dikerjakan'=>0, 'Selesai'=>0];
     ptd_check(pti_dashboard_counts($authDb, ['id_user'=>1,'role'=>'Staff']) === $empty, 'Empty database zero-fills all statuses');
@@ -99,6 +104,39 @@ try {
     $beranda = file_get_contents($project . '/staff/unit/beranda.php');
     ptd_check(strpos($beranda, 'Perbaikan Barang Service Luar') === false && strpos($beranda, "require __DIR__ . '/portal-tiket/dashboard_chart.php'") !== false, 'Target dashboard panel replaced');
     ptd_check(strpos($beranda, 'Aktivitas Pengajuan Terbaru') !== false && strpos($beranda, 'barangConditionChart') !== false, 'Adjacent activity and inventory chart retained');
+    $portalDb->db->sqliteCreateFunction('MONTH', function ($date) { return (int) substr($date, 5, 2); }, 1);
+    foreach (['2025-12-31 23:59:59','2026-01-01 00:00:00','2026-12-31 23:59:59','2027-01-01 00:00:00'] as $date) $insert->execute(['Menunggu Analisis', $date]);
+    $activity = pti_dashboard_yearly_activity($authDb, ['id_user'=>2,'role'=>'Kepala Ruangan'], '2026');
+    ptd_check($activity['year'] === 2026 && count($activity['months']) === 12, 'Yearly trend contains exactly twelve months');
+    ptd_check($activity['months'][0] === 1 && $activity['months'][11] === 1, 'Year includes exact January and December boundaries');
+    ptd_check($activity['months'][10] === 9 && $activity['total'] === 11, 'All ticket statuses count once by submission date');
+    foreach ([1,2,3,4,5,6,7,8,9] as $index) ptd_check($activity['months'][$index] === 0, 'Missing monthly activity is zero-filled');
+    ptd_check(pti_dashboard_yearly_activity($authDb, ['id_user'=>1,'role'=>'Staff'], 2025)['total'] === 1, 'Adjacent previous year excluded from current year');
+    ptd_check(pti_dashboard_yearly_activity($authDb, ['id_user'=>2,'role'=>'Kepala Ruangan'], 2027)['total'] === 1, 'Adjacent next year counted independently');
+    $emptyActivity = pti_dashboard_yearly_activity($authDb, ['id_user'=>2,'role'=>'Kepala Ruangan'], 2030);
+    ptd_check($emptyActivity['total'] === 0 && $emptyActivity['months'] === array_fill(0,12,0), 'Empty year produces a stable twelve-month zero series');
+    foreach ([null, '2026 OR 1=1', [], 0, 9999] as $badYear) {
+        $before = $connectionCalls; $rejected = false;
+        try { pti_dashboard_yearly_activity($authDb, ['id_user'=>2,'role'=>'Kepala Ruangan'], $badYear); } catch (DomainException $e) { $rejected = true; }
+        ptd_check($rejected && $connectionCalls === $before, 'Invalid year rejected before Portal connection');
+    }
+    $before = $connectionCalls; $denied = false;
+    try { pti_dashboard_yearly_activity($authDb, ['id_user'=>3,'role'=>'Staff'], 2026); } catch (DomainException $e) { $denied = true; }
+    ptd_check($denied && $connectionCalls === $before, 'Inactive identity cannot read yearly trend');
+    $connectionFails = true; $failed = false;
+    try { pti_dashboard_yearly_activity($authDb, ['id_user'=>2,'role'=>'Kepala Ruangan'], 2026); } catch (RuntimeException $e) { $failed = true; }
+    ptd_check($failed, 'Yearly connection failure is not presented as empty activity'); $connectionFails = false;
+    $annualHtml = ptd_render_year($activity);
+    preg_match('/<script type="application\/json" id="portalTicketYearData">(.*?)<\/script>/s', $annualHtml, $payload);
+    $annualData = json_decode($payload[1],true);
+    ptd_check($annualData['counts'] === $activity['months'] && count($annualData['labels']) === 12, 'Chart payload matches database aggregate and twelve labels');
+    ptd_check(strpos($annualHtml, '<strong class="ptt-total">11</strong>') !== false && strpos($annualHtml, 'Bulan teraktif <strong>Nov</strong>') !== false, 'Annual total and peak month match plotted data');
+    $annualEmpty = ptd_render_year($emptyActivity);
+    ptd_check(strpos($annualEmpty, 'Belum ada tiket masuk') !== false, 'Yearly chart has explicit empty state');
+    $annualUnavailable = ptd_render_year($emptyActivity, false);
+    ptd_check(strpos($annualUnavailable, 'Tren tiket belum tersedia') !== false && strpos($annualUnavailable, '<canvas') === false, 'Yearly unavailable state does not show a zero chart');
+    $adminBeranda = file_get_contents($project . '/admin/unit/beranda.php');
+    ptd_check(strpos($adminBeranda, 'barangConditionChart') === false && strpos($adminBeranda, 'activityTrendChart') !== false, 'Admin inventory chart replaced while existing activity trend remains');
     if (in_array('--preview', $argv, true)) {
         $preview = sys_get_temp_dir() . '/itrspi-portal-dashboard-preview';
         if (!is_dir($preview)) mkdir($preview, 0700, true);
@@ -111,6 +149,22 @@ try {
                 . '<link rel="stylesheet" href="'.$asset.'css/adminlte.min.css"><link rel="stylesheet" href="'.$asset.'plugins/fontawesome-free/css/all.min.css">'
                 . '<style>'.$dashboardStyle[1].' body{background:#f0f3f8;padding:24px;margin:0}.preview{max-width:700px;margin:0 auto} @media(max-width:575px){body{padding:12px}}</style>'
                 . '</head><body><main class="beranda-shell preview">'.$body.'</main></body></html>';
+            file_put_contents($preview . '/' . $name . '.html', $previewHtml);
+        }
+        preg_match('/<style>(.*?)<\/style>/s', $adminBeranda, $adminStyle);
+        preg_match('/<script>\s*const bulanLabels[\s\S]*?<\/script>/', $adminBeranda, $activityScript);
+        $namaBulan = ['Jan','Feb','Mar','Apr','Mei','Jun','Jul','Ags','Sep','Okt','Nov','Des'];
+        $trenPengajuan = [0,0,0,6,2,2,1,1,0,0,0,0]; $trenLembur = [0,0,2,1,10,3,8,1,8,5,0,0]; $trenCuti = [0,0,0,3,1,2,0,2,0,1,4,2];
+        ob_start(); eval('?>' . $activityScript[0]); $renderedActivityScript = ob_get_clean();
+        foreach (['annual-normal'=>$annualHtml,'annual-empty'=>$annualEmpty,'annual-unavailable'=>$annualUnavailable] as $name=>$body) {
+            $body = str_replace('../assets/dist/', $asset, $body);
+            $previewHtml = '<!doctype html><html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">'
+                . '<link rel="stylesheet" href="'.$asset.'css/adminlte.min.css"><link rel="stylesheet" href="'.$asset.'plugins/fontawesome-free/css/all.min.css">'
+                . '<style>'.$adminStyle[1].'body{background:#f0f3f8;padding:24px;margin:0}.preview{max-width:1170px;margin:0 auto}@media(max-width:575px){body{padding:12px}}</style>'
+                . '</head><body><main class="preview"><div class="row"><div class="col-lg-8 d-flex"><div class="card equal-card w-100"><div class="card-header">Tren Aktivitas Tahun 2026</div><div class="card-body chart-card-body"><canvas id="activityTrendChart"></canvas></div></div></div>'
+                . '<div class="col-lg-4 d-flex">'.$body.'</div></div></main>'
+                . '<script src="'.$asset.'js/chart4.js"></script>'.$renderedActivityScript
+                . '<script src="'.$asset.'js/portal-ticket-year-trend.js"></script></body></html>';
             file_put_contents($preview . '/' . $name . '.html', $previewHtml);
         }
         echo 'PREVIEW ' . $preview . PHP_EOL;

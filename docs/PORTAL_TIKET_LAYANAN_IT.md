@@ -174,6 +174,34 @@ Implementasi: `staff/unit/portal-tiket/dashboard_summary.php`,
 Pengujian terisolasi tanpa database aplikasi:
 `C:\xampp\php\php.exe docs/test_portal_dashboard.php`.
 
+## Tren tahunan Portal Tiket pada beranda Admin
+
+Grafik **Kondisi Barang** pada beranda Admin/Kepala Ruangan diganti grafik garis
+**Tren Aktivitas Per Tahun — Portal Tiket IT**. Data menampilkan jumlah tiket
+masuk Januari–Desember pada tahun berjalan, berdasarkan `tgl_pengajuan` dari
+header `tiket_pengajuan`, untuk seluruh jenis dan status tiket. Ini merupakan
+tren pengajuan masuk, bukan riwayat tanggal perubahan status atau tanggal selesai.
+
+Rentang query memakai awal tahun inklusif sampai awal tahun berikutnya eksklusif
+dengan parameter terikat. Bulan tanpa pengajuan diisi nol. Ringkasan total
+setahun dan bulan teraktif dihitung dari seri bulanan yang sama; jika beberapa
+bulan memiliki jumlah tertinggi yang sama, bulan paling awal ditampilkan.
+Autentikasi dan koneksi mengikuti helper Portal Tiket internal.
+
+Grafik menggunakan Chart.js 4.4.7 lokal (`assets/dist/js/chart4.js`), garis biru,
+area gradasi, tooltip jumlah/bulan/tahun, dan sumbu dari nol dengan angka bulat.
+Animasi mengikuti preferensi reduced motion. Tabel bulanan tersedia bagi
+pembaca layar dan muncul jika JavaScript/library grafik tidak tersedia.
+Kondisi tanpa pengajuan dibedakan dari kegagalan koneksi. Grafik aktivitas
+pengajuan/lembur/cuti di sebelahnya tetap tersedia.
+
+Implementasi tampilan: `admin/unit/portal-ticket-year-trend.php`,
+`assets/dist/css/portal-ticket-year-trend.css`, dan
+`assets/dist/js/portal-ticket-year-trend.js`. Agregasi berada di
+`pti_dashboard_yearly_activity()` pada `dashboard_summary.php`.
+Verifikasi menggunakan `docs/test_portal_dashboard.php` (SQLite fixture,
+tanpa penulisan pada database aplikasi).
+
 ## Sidebar dan antrean internal
 
 Menu **Portal Tiket IT** tersedia tepat di antara **Monev Keamanan IT** dan
