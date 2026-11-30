@@ -1,5 +1,16 @@
 <?php
 
+if (!function_exists('barang_is_data_lama')) {
+    function barang_is_data_lama($value)
+    {
+        $value = trim((string) $value);
+        if (substr($value, 0, 1) === '(' && substr($value, -1) === ')') {
+            $value = trim(substr($value, 1, -1));
+        }
+        return preg_match('/^data\s+lama$/iD', $value) === 1;
+    }
+}
+
 if (!function_exists('barang_get_jenis_options')) {
     function barang_get_jenis_options()
     {

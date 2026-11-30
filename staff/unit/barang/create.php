@@ -25,17 +25,19 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     exit;
   }
   $kode_inventaris_safe = mysqli_real_escape_string($config, $kode_inventaris);
-  $cek_kode = mysqli_query($config, "SELECT 1 FROM tb_barang WHERE kode_inventaris='{$kode_inventaris_safe}' LIMIT 1");
-  if ($cek_kode && mysqli_num_rows($cek_kode) > 0) {
-    header('Location: dashboard_staff.php?unit=barang&err=Kode inventaris sudah digunakan!');
-    exit;
+  if (!barang_is_data_lama($kode_inventaris)) {
+    $cek_kode = mysqli_query($config, "SELECT 1 FROM tb_barang WHERE kode_inventaris='{$kode_inventaris_safe}' LIMIT 1");
+    if ($cek_kode && mysqli_num_rows($cek_kode) > 0) {
+      header('Location: dashboard_staff.php?unit=barang&err=Kode inventaris sudah digunakan!');
+      exit;
+    }
   }
   if ($input_nomor_seri === '') {
     $nomor_seri = '(Tidak ada S/N)';
     $skip_serial_duplicate_check = true;
   } else {
     $nomor_seri = $input_nomor_seri;
-    $skip_serial_duplicate_check = false;
+    $skip_serial_duplicate_check = barang_is_data_lama($nomor_seri);
   }
   // Jika jenis barang bukan Komputer & Laptop, ip_address = null
   if ($jenis_barang === 'Komputer & Laptop') {
@@ -102,6 +104,7 @@ $jenis_list = barang_get_jenis_options();
           <div class="form-group">
             <label>Kode Inventaris</label>
             <input type="text" name="kode_inventaris" id="kodeInventarisInput" class="form-control" required maxlength="50" placeholder="Contoh: 003/LOG/FAR/VI/2026">
+            <small class="form-text text-muted">Untuk barang lama yang belum memiliki kode, isi Data Lama atau (Data Lama). Penanda ini boleh digunakan pada beberapa barang.</small>
             <div class="border rounded p-3 mt-2" style="background:#f8f9fa;">
               <div class="row align-items-end">
                 <div class="col-md-4">
@@ -145,6 +148,7 @@ $jenis_list = barang_get_jenis_options();
           <div class="form-group">
             <label>Nomor Seri</label>
             <input type="text" name="nomor_seri" class="form-control" maxlength="150"  placeholder="Contoh: SN123456789">
+            <small class="form-text text-muted">Jika nomor seri barang lama tidak diketahui, isi Data Lama atau (Data Lama). Penanda ini boleh digunakan pada beberapa barang.</small>
           </div>
           <div class="form-group" id="ipAddressGroup" style="display:none;">
             <label>IP Address</label>

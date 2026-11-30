@@ -11,7 +11,6 @@ $namaUser = isset($_SESSION['nama_lengkap']) && $_SESSION['nama_lengkap'] !== ''
     : (isset($_SESSION['username']) ? $_SESSION['username'] : 'Staff IT');
 
 $totalLembur = 0;
-$totalPengajuan = 0;
 $totalBrgRusak = 0;
 $totalLogs = 0;
 $myLembur = [
@@ -38,13 +37,6 @@ $resultLembur = mysqli_query($config, $sqlLembur);
 if ($resultLembur) {
     $rowLembur = mysqli_fetch_assoc($resultLembur);
     $totalLembur = isset($rowLembur['total']) ? (int) $rowLembur['total'] : 0;
-}
-
-$sqlPengajuan = "SELECT COUNT(*) AS total FROM tb_pengajuan WHERE status='disetujui' AND YEAR(tanggal_pengajuan)='$tahunSekarang'";
-$resultPengajuan = mysqli_query($config, $sqlPengajuan);
-if ($resultPengajuan) {
-    $rowPengajuan = mysqli_fetch_assoc($resultPengajuan);
-    $totalPengajuan = isset($rowPengajuan['total']) ? (int) $rowPengajuan['total'] : 0;
 }
 
 $sqlBrgRusak = "SELECT COUNT(*) AS total FROM tb_barang WHERE LOWER(kondisi)='rusak' AND YEAR(tanggal_terima)='$tahunSekarang'";
@@ -127,6 +119,17 @@ if ($resultBarangChart) {
 $totalPengajuanTerbaru = count($recentPengajuan);
 $totalServiceLuar = count($serviceLuarList);
 $persenLogbook = min(100, $totalLogs * 10);
+
+$portalTicketCounts = ['Menunggu Analisis' => 0, 'Dikerjakan' => 0, 'Selesai' => 0];
+$portalTicketAvailable = false;
+try {
+    require_once __DIR__ . '/portal-tiket/dashboard_summary.php';
+    $portalTicketCounts = pti_dashboard_counts($config, $_SESSION);
+    $portalTicketAvailable = true;
+} catch (Throwable $e) {
+    // Dashboard lain tetap dapat digunakan jika koneksi Portal Tiket bermasalah.
+    error_log('Portal ticket dashboard summary unavailable.');
+}
 ?>
 <style>
   .beranda-shell {
@@ -536,11 +539,11 @@ $persenLogbook = min(100, $totalLogs * 10);
         <div class="card-body">
           <div class="metric-top">
             <div>
-              <div class="metric-label">Pengajuan Disetujui</div>
-              <div class="metric-value"><?= $totalPengajuan ?></div>
-              <p class="metric-meta">Total pengajuan barang disetujui tahun ini.</p>
+              <div class="metric-label">Tiket Selesai</div>
+              <div class="metric-value"><?= $portalTicketAvailable ? number_format($portalTicketCounts['Selesai'], 0, ',', '.') : '&mdash;' ?></div>
+              <p class="metric-meta"><?= $portalTicketAvailable ? 'Total tiket selesai di Portal Tiket, seluruh periode.' : 'Data Portal Tiket belum tersedia.' ?></p>
             </div>
-            <div class="metric-icon metric-success"><i class="fas fa-file-signature"></i></div>
+            <div class="metric-icon metric-success"><i class="fas fa-check-circle" aria-hidden="true"></i></div>
           </div>
         </div>
       </div>
@@ -768,49 +771,7 @@ $persenLogbook = min(100, $totalLogs * 10);
       </div>
     </div>
     <div class="col-lg-7 mb-3">
-      <div class="card dashboard-card">
-        <div class="card-header d-flex justify-content-between align-items-start">
-          <div>
-            <div class="section-title">Perbaikan Barang Service Luar</div>
-            <p class="section-subtitle">Daftar pekerjaan service luar yang masih berstatus proses.</p>
-          </div>
-          <a href="dashboard_staff.php?unit=perbaikan" class="btn btn-sm btn-outline-primary">Lihat Semua</a>
-        </div>
-        <div class="card-body table-responsive p-0">
-          <table class="table service-table mb-0">
-            <thead>
-              <tr>
-                <th class="pl-3">Nama Barang</th>
-                <th>Tanggal Lapor</th>
-                <th>Tanggal Selesai</th>
-                <th class="text-center pr-3">Status</th>
-              </tr>
-            </thead>
-            <tbody>
-              <?php if (!empty($serviceLuarList)): ?>
-                <?php foreach ($serviceLuarList as $item): ?>
-                  <tr>
-                    <td class="pl-3"><?= htmlspecialchars($item['nama_barang']) ?></td>
-                    <td><?= htmlspecialchars(date('d-m-Y', strtotime($item['tanggal_lapor']))) ?></td>
-                    <td>
-                      <?php if (!empty($item['tanggal_selesai'])): ?>
-                        <?= htmlspecialchars(date('d-m-Y', strtotime($item['tanggal_selesai']))) ?>
-                      <?php else: ?>
-                        <span class="soft-badge pending">Belum selesai</span>
-                      <?php endif; ?>
-                    </td>
-                    <td class="text-center pr-3"><span class="soft-badge info"><?= htmlspecialchars(ucwords($item['status'])) ?></span></td>
-                  </tr>
-                <?php endforeach; ?>
-              <?php else: ?>
-                <tr>
-                  <td colspan="4" class="text-center text-muted py-4">Tidak ada data service luar yang sedang diproses.</td>
-                </tr>
-              <?php endif; ?>
-            </tbody>
-          </table>
-        </div>
-      </div>
+      <?php require __DIR__ . '/portal-tiket/dashboard_chart.php'; ?>
     </div>
   </div>
 </div>

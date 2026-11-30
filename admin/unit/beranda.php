@@ -11,14 +11,6 @@ if ($resultLembur) {
   $totalLembur = $rowLembur['total'];
 }
 
-$totalPengajuan = 0;
-$sqlPengajuan = "SELECT COUNT(*) as total FROM tb_pengajuan WHERE status='disetujui' AND YEAR(tanggal_pengajuan)='$tahun'";
-$resultPengajuan = mysqli_query($config, $sqlPengajuan);
-if ($resultPengajuan) {
-  $rowPengajuan = mysqli_fetch_assoc($resultPengajuan);
-  $totalPengajuan = $rowPengajuan['total'];
-}
-
 $totalBrgRusak = 0;
 $sqlBrgRusak = "SELECT COUNT(*) as total FROM tb_barang WHERE kondisi='rusak' AND YEAR(tanggal_terima)='$tahun'";
 $resultBrgRusak = mysqli_query($config, $sqlBrgRusak);
@@ -149,6 +141,15 @@ if ($resultKondisiBarang) {
     $kondisiLabels[] = ucfirst($row['kondisi'] ? $row['kondisi'] : 'Tidak diketahui');
     $kondisiData[] = (int)$row['total'];
   }
+}
+$portalTicketCounts = ['Menunggu Analisis' => 0, 'Dikerjakan' => 0, 'Selesai' => 0];
+$portalTicketAvailable = false;
+try {
+  require_once __DIR__ . '/../../staff/unit/portal-tiket/dashboard_summary.php';
+  $portalTicketCounts = pti_dashboard_counts($config, $_SESSION);
+  $portalTicketAvailable = true;
+} catch (Throwable $e) {
+  error_log('Portal ticket dashboard summary unavailable.');
 }
 ?>
 <style>
@@ -425,14 +426,14 @@ if ($resultKondisiBarang) {
     </a>
   </div>
   <div class="col-lg-2 col-md-4 col-6">
-    <a href="dashboard_admin.php?unit=pengajuan" class="dashboard-box-link">
+    <a href="dashboard_admin.php?unit=portal_tiket&amp;status=Selesai" class="dashboard-box-link">
       <div class="small-box bg-success">
         <div class="inner">
-          <h3><?= $totalPengajuan ?></h3>
-          <small>Pengajuan Disetujui Tahun Ini</small>
+          <h3><?= $portalTicketAvailable ? number_format($portalTicketCounts['Selesai'], 0, ',', '.') : '&mdash;' ?></h3>
+          <small><?= $portalTicketAvailable ? 'Tiket Selesai (Seluruh Periode)' : 'Tiket Selesai - Data belum tersedia' ?></small>
         </div>
         <div class="icon">
-          <i class="fas fa-file-alt fa-2x"></i>
+          <i class="fas fa-check-circle fa-2x" aria-hidden="true"></i>
         </div>
       </div>
     </a>

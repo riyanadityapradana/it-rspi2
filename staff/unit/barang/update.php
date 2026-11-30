@@ -76,10 +76,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     }
     $kode_inventaris_safe = mysqli_real_escape_string($config, $kode_inventaris);
     $barang_id_int = intval($barang_id);
-    $cek_kode = mysqli_query($config, "SELECT 1 FROM tb_barang WHERE kode_inventaris='{$kode_inventaris_safe}' AND barang_id <> '{$barang_id_int}' LIMIT 1");
-    if ($cek_kode && mysqli_num_rows($cek_kode) > 0) {
-      header('Location: dashboard_staff.php?unit=barang&err=Kode inventaris sudah digunakan!');
-      exit;
+    if (!barang_is_data_lama($kode_inventaris)) {
+      $cek_kode = mysqli_query($config, "SELECT 1 FROM tb_barang WHERE kode_inventaris='{$kode_inventaris_safe}' AND barang_id <> '{$barang_id_int}' LIMIT 1");
+      if ($cek_kode && mysqli_num_rows($cek_kode) > 0) {
+        header('Location: dashboard_staff.php?unit=barang&err=Kode inventaris sudah digunakan!');
+        exit;
+      }
     }
     // Proses upload foto
     $foto_nama = $data['foto'];
@@ -254,6 +256,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                   <div class="form-group">
                     <label>Kode Inventaris</label>
                     <input type="text" name="kode_inventaris" class="form-control" value="<?= htmlspecialchars($data['kode_inventaris']) ?>" required maxlength="50">
+                    <small class="form-text text-muted">Data Lama atau (Data Lama) boleh digunakan pada beberapa barang jika kode lama belum diketahui.</small>
                   </div>
                   <div class="form-group">
                     <label>Nama Barang</label>
@@ -280,6 +283,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                   <div class="form-group">
                     <label>Nomor Seri</label>
                     <input type="text" name="nomor_seri" class="form-control" value="<?= htmlspecialchars($data['nomor_seri']) ?>" maxlength="150">
+                    <small class="form-text text-muted">Isi Data Lama atau (Data Lama) jika nomor seri barang lama tidak diketahui.</small>
                   </div>
                   <div class="form-group">
                     <label>IP Address</label>

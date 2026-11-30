@@ -142,6 +142,38 @@ mencakup klik kartu, halaman bernomor, Detail/kembali dengan filter, pencarian,
 badge, privasi, dan layout 1440, 768, 390, 320px. Database uji dihapus setelah
 verifikasi; tidak ada data tiket bisnis yang ditambahkan.
 
+## Grafik Portal Tiket pada beranda Staff
+
+Panel **Perbaikan Barang Service Luar** di beranda Staff diganti grafik batang
+**Portal Tiket**. Grafik menampilkan **Menunggu Analisis** (amber), **Dikerjakan**
+(biru), dan **Selesai** (hijau) untuk seluruh periode. Total pada panel adalah
+jumlah tiket pada ketiga status tersebut. Nilai dihitung dari header
+`tiket_pengajuan`, melalui koneksi Portal Tiket yang sama dengan antrean internal,
+setelah identitas aktif dan role pengguna diverifikasi.
+
+Kartu **Tiket Selesai** pada beranda Staff dan Admin/Kepala Ruangan menggantikan
+kartu **Pengajuan Disetujui** dan memakai
+jumlah status **Selesai** dari data grafik yang sama, untuk seluruh periode.
+Jika data belum tersedia, kartu menampilkan tanda pisah dan keterangan, bukan nol.
+Kartu pada beranda Admin membuka antrean Portal Tiket dengan filter **Selesai**.
+
+Klik batang membuka antrean dengan filter status terkait; **Lihat tiket** membuka
+seluruh antrean. Angka dan batang dirender di server, sehingga grafik tetap
+terbaca tanpa JavaScript. Tinggi batang memakai satu skala dari nol dengan label
+bilangan bulat, termasuk saat jumlah tiket masih sedikit. Tampilan mendukung
+ponsel, navigasi keyboard, serta nama tautan yang memuat status dan jumlah tiket
+untuk pembaca layar.
+
+Jika tidak ada tiket pada ketiga status, grafik menampilkan nol dan keterangan
+kosong. Jika autentikasi atau koneksi Portal Tiket bermasalah, panel menampilkan
+**Ringkasan tiket belum tersedia**; kegagalan tidak disajikan sebagai angka nol
+dan tidak menghentikan kartu beranda lainnya.
+
+Implementasi: `staff/unit/portal-tiket/dashboard_summary.php`,
+`dashboard_chart.php`, dan `assets/dist/css/portal-ticket-dashboard.css`.
+Pengujian terisolasi tanpa database aplikasi:
+`C:\xampp\php\php.exe docs/test_portal_dashboard.php`.
+
 ## Sidebar dan antrean internal
 
 Menu **Portal Tiket IT** tersedia tepat di antara **Monev Keamanan IT** dan
