@@ -1,4 +1,5 @@
 <?php
+require_once __DIR__ . '/../../staff/unit/perbaikan/status_helpers.php';
 // Halaman beranda staff
 $bulan = date('m');
 $tahun = date('Y');
@@ -586,7 +587,7 @@ if ($portalTicketAvailable) {
           </thead>
           <tbody>
             <?php
-            $sqlPerbaikan = "SELECT p.*, b.nama_barang FROM tb_perbaikan_barang p JOIN tb_barang b ON p.barang_id = b.barang_id WHERE p.tindakan_perbaikan = 'Service luar' AND p.status = 'diajukan' ORDER BY p.tanggal_lapor DESC LIMIT 10";
+            $sqlPerbaikan = "SELECT p.*, b.nama_barang FROM tb_perbaikan_barang p JOIN tb_barang b ON p.barang_id = b.barang_id WHERE p.tindakan_perbaikan = 'Service luar' AND p.status IN ('diajukan','proses','service_keluar') ORDER BY p.tanggal_lapor DESC LIMIT 10";
             $resultPerbaikan = mysqli_query($config, $sqlPerbaikan);
             if ($resultPerbaikan && mysqli_num_rows($resultPerbaikan) > 0):
               while ($row = mysqli_fetch_assoc($resultPerbaikan)):
@@ -595,7 +596,7 @@ if ($portalTicketAvailable) {
               <td><?= htmlspecialchars($row['nama_barang']) ?></td>
               <td><?= htmlspecialchars(date('d-m-Y', strtotime($row['tanggal_lapor']))) ?></td>
               <td><?= $row['tanggal_selesai'] ? htmlspecialchars(date('d-m-Y', strtotime($row['tanggal_selesai']))) : '<span class="badge bg-warning">Belum selesai</span>' ?></td>
-              <td><span class="badge bg-info"><?= htmlspecialchars(ucwords($row['status'])) ?></span></td>
+              <td><?= perbaikan_status_badge($row['status']) ?></td>
             </tr>
             <?php
               endwhile;

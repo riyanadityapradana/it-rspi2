@@ -1,4 +1,5 @@
 <?php
+require_once __DIR__ . '/status_helpers.php';
 require_once("../../../config/koneksi.php");
 
 // Ambil parameter dari form
@@ -51,7 +52,7 @@ $query = "SELECT
          p.keterangan,
          p.unit_melapor,
          u.nama_lokasi AS unit_melapor_nama,
-         p.tanggal_selesai
+         p.tanggal_selesai, " . perbaikan_service_date_sql($config) . " AS tanggal_service_keluar
 FROM tb_perbaikan_barang p
 JOIN tb_barang b ON p.barang_id = b.barang_id
 LEFT JOIN tb_lokasi l ON b.lokasi_id = l.lokasi_id
@@ -181,6 +182,7 @@ if (!$result) {
             color: #1976d2;
             font-weight: bold;
         }
+        .status-service_keluar { background: #ede5ff; color: #6f42c1; }
         .status-selesai {
             color: #388e3c;
             font-weight: bold;
@@ -281,7 +283,7 @@ if (!$result) {
                 <span class="filter-badge">Tindakan: <?= htmlspecialchars(ucwords(str_replace('_', ' ', $tindakan))) ?></span>
             <?php endif; ?>
             <?php if (!empty($status)): ?>
-                <span class="filter-badge">Status: <?= htmlspecialchars(ucwords($status)) ?></span>
+                <span class="filter-badge">Status: <?= htmlspecialchars(perbaikan_status_label($status)) ?></span>
             <?php endif; ?>
             <?php if (!empty($tanggal_mulai)): ?>
                 <span class="filter-badge">Dari: <?= htmlspecialchars(date('d/m/Y', strtotime($tanggal_mulai))) ?></span>
@@ -306,6 +308,7 @@ if (!$result) {
                     <th style="color: #000000ff;">Status</th>
                     <th style="color: #000000ff;">Teknisi</th>
                     <th style="color: #000000ff;">Tanggal Selesai</th>
+                    <th style="color: #000000ff;">Tanggal Service Keluar</th>
                 </tr>
             </thead>
             <tbody>
@@ -333,12 +336,13 @@ if (!$result) {
                             if (strtolower($row['status']) === 'tidak_dapat_diperbaiki') {
                                 echo 'RUSAK';
                             } else {
-                                echo htmlspecialchars(ucwords(str_replace('_', ' ', $row['status'])));
+                                echo htmlspecialchars(perbaikan_status_label($row['status']));
                             }
                         ?>
                     </td>
                     <td><?= htmlspecialchars($row['teknisi'] ?? '-') ?></td>
                     <td><?= !empty($row['tanggal_selesai']) ? htmlspecialchars(date('d/m/Y H:i', strtotime($row['tanggal_selesai']))) : '-' ?></td>
+                    <td><?= !empty($row['tanggal_service_keluar']) ? htmlspecialchars(date('d/m/Y H:i', strtotime($row['tanggal_service_keluar']))) : '-' ?></td>
                 </tr>
                 <?php endwhile; ?>
             </tbody>

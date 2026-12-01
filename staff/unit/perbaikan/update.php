@@ -1,172 +1,189 @@
 <?php
-$query = mysqli_query($config, "SELECT * FROM tb_perbaikan_barang WHERE perbaikan_id = '$_GET[id]'");
-$r = mysqli_fetch_array($query);
-// Ambil daftar barang rusak
-$barang_list = mysqli_query($config, "SELECT barang_id, nama_barang FROM tb_barang WHERE kondisi = 'rusak' ORDER BY nama_barang ASC");
-
-// Ambil nama barang saat ini dan nama unit melapor
-$current_barang = mysqli_fetch_assoc(mysqli_query($config, "SELECT nama_barang FROM tb_barang WHERE barang_id='" . $r['barang_id'] . "'"));
-$current_unit = null;
-if (!empty($r['unit_melapor'])) {
-  $unit_q = mysqli_query($config, "SELECT nama_lokasi FROM tb_lokasi WHERE lokasi_id='" . $r['unit_melapor'] . "'");
-  if ($unit_q && mysqli_num_rows($unit_q) > 0) {
-    $unit_row = mysqli_fetch_assoc($unit_q);
-    $current_unit = $unit_row['nama_lokasi'];
-  }
+require_once __DIR__ . '/edit_helpers.php';
+$escapeEdit = static function ($value) { return htmlspecialchars((string) $value, ENT_QUOTES, 'UTF-8'); };
+if (empty($_SESSION['id_user']) || ($_SESSION['role'] ?? '') !== 'Staff') {
+    http_response_code(403);
+    echo '<div class="alert alert-danger">Form Edit Perbaikan hanya dapat digunakan oleh Staff.</div>';
+    return;
 }
-
-// Cek jika form disubmit
-if ($_SERVER['REQUEST_METHOD'] == 'POST') {
-  $id                  = $_POST['id'];
-  $barang_id           = $_POST['barang_id'];
-  $tanggal_lapor       = $_POST['tanggal_lapor'];
-  $deskripsi_kerusakan = $_POST['deskripsi_kerusakan'];
-  $tindakan_perbaikan  = $_POST['tindakan_perbaikan'];
-  $tanggal_selesai     = isset($_POST['tanggal_selesai']) ? $_POST['tanggal_selesai'] : NULL;
-  $teknisi             = isset($_POST['teknisi']) ? $_POST['teknisi'] : NULL;
-  $keterangan          = $_POST['keterangan'];
-  // proses upload bukti_struk jika ada dan tindakan = Service luar
-  $bukti_struk_new = null;
-  if ($tindakan_perbaikan == 'Service luar' && isset($_FILES['bukti_struk']) && $_FILES['bukti_struk']['error'] == 0) {
-    $file = $_FILES['bukti_struk'];
-    $allowed = ['jpg','jpeg','png','gif','bmp','webp'];
-    $ext = strtolower(pathinfo($file['name'], PATHINFO_EXTENSION));
-    $maxSize = 2 * 1024 * 1024; // 2MB
-    $target_dir = __DIR__ . '/bukti_struk/';
-    if (!is_dir($target_dir)) mkdir($target_dir, 0755, true);
-    if (in_array($ext, $allowed) && $file['size'] <= $maxSize) {
-      $newname = $id . '_' . time() . '.' . $ext;
-      $target = $target_dir . $newname;
-      if (move_uploaded_file($file['tmp_name'], $target)) {
-        // hapus file lama jika ada
-        if (!empty($r['bukti_struk'])) {
-          $old = $target_dir . $r['bukti_struk'];
-          if (file_exists($old)) @unlink($old);
-        }
-        $bukti_struk_new = $newname;
-      }
-    }
-  }
-
-  // Validasi barang_id
-  if (empty($barang_id)) {
-    echo '<div class="alert alert-danger">Barang harus dipilih!</div>';
-  } else {
-    $cek_barang = mysqli_query($config, "SELECT barang_id FROM tb_barang WHERE barang_id='$barang_id'");
-    if (mysqli_num_rows($cek_barang) == 0) {
-      echo '<div class="alert alert-danger">Barang tidak ditemukan di database!</div>';
-    } else {
-      // Logika update sesuai tindakan_perbaikan
-      if ($tindakan_perbaikan == 'Service luar') {
-        $teknisi = NULL;
-        $edit = "UPDATE tb_perbaikan_barang SET barang_id='$barang_id', tanggal_lapor='$tanggal_lapor', deskripsi_kerusakan='$deskripsi_kerusakan', tindakan_perbaikan='$tindakan_perbaikan', tanggal_selesai=" . ($tanggal_selesai ? "'$tanggal_selesai'" : "NULL") . ", teknisi=NULL, keterangan='$keterangan'";
-        if ($bukti_struk_new !== null) {
-          $edit .= ", bukti_struk='" . mysqli_real_escape_string($config, $bukti_struk_new) . "'";
-        }
-        $edit .= " WHERE perbaikan_id='$id'";
-      } else if ($tindakan_perbaikan == 'Service sendiri') {
-        $edit = "UPDATE tb_perbaikan_barang SET barang_id='$barang_id', tanggal_lapor='$tanggal_lapor', deskripsi_kerusakan='$deskripsi_kerusakan', tindakan_perbaikan='$tindakan_perbaikan', tanggal_selesai=" . ($tanggal_selesai ? "'$tanggal_selesai'" : "NULL") . ", teknisi=" . ($teknisi ? "'$teknisi'" : "NULL") . ", keterangan='$keterangan' WHERE perbaikan_id='$id'";
-      } else {
-        $edit = "UPDATE tb_perbaikan_barang SET barang_id='$barang_id', tanggal_lapor='$tanggal_lapor', deskripsi_kerusakan='$deskripsi_kerusakan', tindakan_perbaikan='', tanggal_selesai=" . ($tanggal_selesai ? "'$tanggal_selesai'" : "NULL") . ", keterangan='$keterangan' WHERE perbaikan_id='$id'";
-      }
-      $query = mysqli_query($config, $edit);
-      if ($query) {
-        // Update kondisi penyerahan menjadi 'dalam perbaikan'
-        $update_penyerahan = "UPDATE tb_penyerahan SET kondisi = 'dalam perbaikan' WHERE penyerahan_id = '" . $r['penyerahan_id'] . "'";
-        mysqli_query($config, $update_penyerahan);
-        header('Location: dashboard_staff.php?unit=perbaikan&msg=Data perbaikan berhasil diupdate!');
-        exit;
-      } else {
-        header('Location: dashboard_staff.php?unit=perbaikan&err=Gagal menyimpan data dalam database!');
-        exit;
-      }
-    }
-  }
+$editId = filter_var($_GET['id'] ?? null, FILTER_VALIDATE_INT, ['options'=>['min_range'=>1, 'max_range'=>2147483647]]);
+$r = $editId ? perbaikan_hasil_row($config, 'SELECT * FROM tb_perbaikan_barang WHERE perbaikan_id=?', [$editId]) : null;
+if (!$r) {
+    http_response_code(404);
+    echo '<div class="alert alert-danger">Data perbaikan tidak ditemukan.</div>';
+    return;
 }
+if (empty($_SESSION['perbaikan_edit_csrf'])) $_SESSION['perbaikan_edit_csrf'] = bin2hex(random_bytes(32));
+$editError = null;
+if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+    try {
+        perbaikan_simpan_edit($config, $_SESSION, 'POST', $editId, $_POST, $_FILES);
+        header('Location: dashboard_staff.php?unit=perbaikan&msg=' . rawurlencode('Data perbaikan dan kondisi barang terkait berhasil diperbarui.'), true, 303);
+        exit;
+    } catch (DomainException $e) {
+        http_response_code($e->getCode() >= 400 && $e->getCode() <= 499 ? $e->getCode() : 422);
+        $editError = $e->getMessage();
+    } catch (Throwable $e) {
+        http_response_code(500);
+        error_log('Edit perbaikan gagal: ' . $e->getMessage());
+        $editError = 'Perubahan gagal disimpan. Seluruh perubahan database dibatalkan. Silakan coba kembali.';
+    }
+}
+$currentBarang = perbaikan_hasil_row($config, 'SELECT nama_barang FROM tb_barang WHERE barang_id=?', [$r['barang_id']]);
+$currentUnit = !empty($r['unit_melapor']) ? perbaikan_hasil_row($config, 'SELECT nama_lokasi FROM tb_lokasi WHERE lokasi_id=?', [$r['unit_melapor']]) : null;
+$latestRepair = perbaikan_hasil_row($config, 'SELECT perbaikan_id FROM tb_perbaikan_barang WHERE barang_id=? ORDER BY tanggal_lapor DESC,perbaikan_id DESC LIMIT 1', [$r['barang_id']]);
+$serviceReady = perbaikan_service_keluar_ready($config);
+$formEdit = $r;
+foreach (['tanggal_lapor', 'tanggal_selesai', 'tanggal_service_keluar', 'status', 'tindakan_perbaikan', 'deskripsi_kerusakan', 'keterangan'] as $field) {
+    if ($_SERVER['REQUEST_METHOD'] === 'POST' && is_string($_POST[$field] ?? null)) $formEdit[$field] = $_POST[$field];
+}
+$versionEdit = $_SERVER['REQUEST_METHOD'] === 'POST' && is_string($_POST['original_version'] ?? null) ? $_POST['original_version'] : perbaikan_edit_version($r);
+$statusOptionsEdit = ['diajukan', 'proses', 'service_keluar', 'selesai', 'tidak_dapat_diperbaiki'];
 ?>
-<!-- HTML Form -->
 <section class="content-header">
-  <!-- [Header sama seperti punyamu] -->
+  <div class="container-fluid"><h1 class="h4">Edit Perbaikan Barang</h1></div>
 </section>
 <section class="content">
   <div class="container-fluid">
-    <div class="card card-default">
-      <div class="card-header">
-        <h3 class="card-title">Silahkan Ubah Data Perbaikan Barang</h3>
+    <?php if ($editError !== null): ?>
+      <div class="alert alert-danger" role="alert"><?= $escapeEdit($editError) ?>
+        <a class="text-white ml-2" href="dashboard_staff.php?unit=update_perbaikan&amp;id=<?= (int) $editId ?>"><u>Muat ulang formulir</u></a>
       </div>
-      <form method="post" enctype="multipart/form-data">
-        <input type="hidden" name="id" value="<?php echo $r['perbaikan_id'] ?>">
+    <?php endif; ?>
+    <div class="card card-outline card-primary">
+      <div class="card-header"><h3 class="card-title">Koreksi Data dan Status Perbaikan</h3></div>
+      <form method="post" enctype="multipart/form-data" id="form-edit-perbaikan">
+        <input type="hidden" name="id" value="<?= (int) $editId ?>">
+        <input type="hidden" name="barang_id" value="<?= (int) $r['barang_id'] ?>">
+        <input type="hidden" name="csrf_token" value="<?= $escapeEdit($_SESSION['perbaikan_edit_csrf']) ?>">
+        <input type="hidden" name="original_version" value="<?= $escapeEdit($versionEdit) ?>">
         <div class="card-body">
-          <div class="form-group">
-            <label>Nama Barang </label>
-            <div class="input-group">
-              <input type="text" class="form-control" id="nama_barang" readonly value="<?= htmlspecialchars($current_barang['nama_barang'] ?? '-') ?>">
+          <div class="row">
+            <div class="form-group col-md-8">
+              <label for="nama_barang">Nama Barang</label>
+              <input type="text" class="form-control" id="nama_barang" readonly value="<?= $escapeEdit($currentBarang['nama_barang'] ?? '-') ?>">
             </div>
-            <input type="hidden" name="barang_id" id="barang_id" value="<?= htmlspecialchars($r['barang_id']) ?>" required>
-            <input type="hidden" name="penyerahan_id" id="penyerahan_id" value="<?= htmlspecialchars($r['penyerahan_id'] ?? '') ?>">
+            <div class="form-group col-md-4">
+              <label for="unit_melapor_display">Unit Melapor</label>
+              <input type="text" class="form-control" id="unit_melapor_display" readonly value="<?= $escapeEdit($currentUnit['nama_lokasi'] ?? '-') ?>">
+            </div>
           </div>
-          <div class="form-group">
-            <label>Tanggal Lapor</label>
-            <input type="datetime-local" class="form-control" name="tanggal_lapor" value="<?php echo str_replace(' ', 'T', $r['tanggal_lapor']); ?>" required>
-          </div>
-          <div class="form-group">
-            <label>Deskripsi Kerusakan</label>
-            <textarea class="form-control" rows="3" name="deskripsi_kerusakan" required><?php echo $r['deskripsi_kerusakan'] ?></textarea>
-          </div>
-          <div class="form-group">
-            <label>Tindakan Perbaikan</label>
-            <select class="form-control" name="tindakan_perbaikan" id="tindakan_perbaikan" required onchange="togglePerbaikanFields()">
-              <option value="">-- Pilih Tindakan --</option>
-              <option value="Service luar" <?php if($r['tindakan_perbaikan']=='Service luar') echo 'selected'; ?>>Service luar</option>
-              <option value="Service sendiri" <?php if($r['tindakan_perbaikan']=='Service sendiri') echo 'selected'; ?>>Service sendiri</option>
-            </select>
-          </div>
-          <div class="form-group" id="field_bukti_struk" style="display:<?= ($r['tindakan_perbaikan']=='Service luar') ? 'block' : 'none' ?>;">
-            <label>Upload Bukti Struk / Kuitansi (gambar)</label>
-            <input type="file" class="form-control" name="bukti_struk" accept="image/*">
-            <?php if (!empty($r['bukti_struk'])): ?>
-              <div style="margin-top:8px;">
-                <b>Preview saat ini:</b><br>
-                <img src="bukti_struk/<?= htmlspecialchars($r['bukti_struk']) ?>" alt="Bukti Struk" style="max-width:200px;max-height:200px;">
+          <div class="rounded border p-3 mb-3 bg-light">
+            <div class="row">
+              <div class="form-group col-md-6 mb-md-0">
+                <label for="status_perbaikan">Status Perbaikan <span class="text-danger">*</span></label>
+                <select class="form-control" name="status" id="status_perbaikan" required aria-describedby="status-perbaikan-help">
+                  <?php foreach ($statusOptionsEdit as $option): ?>
+                    <option value="<?= $option ?>" <?= ($formEdit['status'] ?? '') === $option ? 'selected' : '' ?> <?= $option === 'service_keluar' && !$serviceReady ? 'disabled' : '' ?>><?= $escapeEdit(perbaikan_status_label($option)) ?></option>
+                  <?php endforeach; ?>
+                </select>
               </div>
+              <div class="col-md-6 d-flex align-items-center">
+                <div id="status-perbaikan-help" class="small text-muted" aria-live="polite"></div>
+              </div>
+            </div>
+            <?php if ((int) $latestRepair['perbaikan_id'] !== (int) $editId): ?>
+              <p class="small text-muted mt-2 mb-0">Ini laporan lama. Kondisi Data Barang tetap mengikuti laporan perbaikan terbaru.</p>
             <?php endif; ?>
           </div>
-          <div class="form-group">
-            <label>Tanggal Selesai</label>
-            <input type="datetime-local" class="form-control" name="tanggal_selesai" value="<?php echo str_replace(' ', 'T', $r['tanggal_selesai']); ?>">
+          <div class="row">
+            <div class="form-group col-md-6">
+              <label for="tanggal_lapor">Tanggal Lapor <span class="text-danger">*</span></label>
+              <input type="datetime-local" step="1" class="form-control" id="tanggal_lapor" name="tanggal_lapor" value="<?= $escapeEdit(str_replace(' ', 'T', $formEdit['tanggal_lapor'] ?? '')) ?>" required>
+            </div>
+            <div class="form-group col-md-6">
+              <label for="tindakan_perbaikan">Tindakan Perbaikan <span class="text-danger">*</span></label>
+              <select class="form-control" name="tindakan_perbaikan" id="tindakan_perbaikan" required>
+                <?php foreach (['-'=>'Belum ditentukan', 'Service sendiri'=>'Service sendiri', 'Service luar'=>'Service luar'] as $value=>$label): ?>
+                  <option value="<?= $escapeEdit($value) ?>" <?= ($formEdit['tindakan_perbaikan'] ?? '-') === $value ? 'selected' : '' ?>><?= $escapeEdit($label) ?></option>
+                <?php endforeach; ?>
+              </select>
+              <small class="text-muted">Service Keluar memakai Service luar. Jika diubah ke Service sendiri, tanggal Service Keluar dihapus saat disimpan.</small>
+            </div>
           </div>
-          <div class="form-group" id="field_teknisi" style="display:<?= ($r['tindakan_perbaikan']=='Service sendiri') ? 'block' : 'none' ?>;">
-            <label>Nama Teknisi</label>
-            <input type="text" class="form-control" name="teknisi" value="<?php echo $r['teknisi'] ?>" readonly>
-          </div>
           <div class="form-group">
-            <label>Unit Melapor</label>
-            <input type="text" class="form-control" id="unit_melapor_display" readonly value="<?= htmlspecialchars($current_unit ?? $r['unit_melapor'] ?? '-') ?>">
-            <input type="hidden" name="unit_melapor" id="unit_melapor" value="<?= htmlspecialchars($r['unit_melapor'] ?? '') ?>">
+            <label for="deskripsi_kerusakan">Deskripsi Kerusakan <span class="text-danger">*</span></label>
+            <textarea class="form-control" rows="3" id="deskripsi_kerusakan" name="deskripsi_kerusakan" required><?= $escapeEdit($formEdit['deskripsi_kerusakan']) ?></textarea>
           </div>
-          <div class="form-group">
-            <label>Keterangan</label>
-            <textarea class="form-control" rows="2" name="keterangan"><?php echo $r['keterangan'] ?></textarea>
+          <div class="row">
+            <div class="form-group col-md-6" id="field_service_keluar">
+              <label for="tanggal_service_keluar">Tanggal dan Jam Service Keluar</label>
+              <input type="datetime-local" step="1" class="form-control" id="tanggal_service_keluar" name="tanggal_service_keluar" value="<?= $escapeEdit(str_replace(' ', 'T', $formEdit['tanggal_service_keluar'] ?? '')) ?>">
+              <small class="text-muted">Wajib untuk status Service Keluar. Boleh kosong jika belum ada pengiriman.</small>
+            </div>
+            <div class="form-group col-md-6" id="field_selesai">
+              <label for="tanggal_selesai">Tanggal dan Jam Hasil Perbaikan</label>
+              <input type="datetime-local" step="1" class="form-control" id="tanggal_selesai" name="tanggal_selesai" value="<?= $escapeEdit(str_replace(' ', 'T', $formEdit['tanggal_selesai'] ?? '')) ?>">
+              <small class="text-muted">Wajib untuk Selesai atau Tidak Dapat Diperbaiki.</small>
+            </div>
+          </div>
+          <div class="form-group" id="field_teknisi">
+            <label for="teknisi">Nama Teknisi</label>
+            <input type="text" class="form-control" id="teknisi" readonly value="<?= $escapeEdit($r['teknisi'] ?? '') ?>">
+          </div>
+          <div class="form-group" id="field_bukti_struk">
+            <label for="bukti_struk">Bukti Struk / Kuitansi</label>
+            <input type="file" class="form-control-file" id="bukti_struk" name="bukti_struk" accept="image/jpeg,image/png,image/gif,image/bmp,image/webp">
+            <small class="text-muted">Gambar maksimal 2 MB. Kosongkan untuk mempertahankan bukti sebelumnya.</small>
+            <?php if (!empty($r['bukti_struk'])): ?>
+              <div class="mt-2"><img src="unit/perbaikan/bukti_struk/<?= $escapeEdit(rawurlencode(basename($r['bukti_struk']))) ?>" alt="Bukti struk saat ini" class="img-thumbnail" style="max-width:200px;max-height:200px;"></div>
+            <?php endif; ?>
+          </div>
+          <div class="form-group mb-0">
+            <label for="keterangan">Keterangan</label>
+            <textarea class="form-control" rows="2" id="keterangan" name="keterangan"><?= $escapeEdit($formEdit['keterangan'] ?? '') ?></textarea>
           </div>
         </div>
         <div class="card-footer">
-          <a class="btn btn-app bg-warning float-left" href="dashboard_staff.php?unit=perbaikan">
-            <i class="fas fa-reply"></i> Back
-          </a>
-          <button class="btn btn-app bg-success float-right" type="submit">
-            <i class="fas fa-save"></i> SAVE
-          </button>
+          <div class="d-flex flex-wrap justify-content-between" style="gap:8px;">
+            <a class="btn btn-secondary" href="dashboard_staff.php?unit=perbaikan">Kembali</a>
+            <button class="btn btn-success" type="submit"><i class="fas fa-save mr-1"></i> Simpan Perubahan</button>
+          </div>
         </div>
       </form>
-      <script>
-      function togglePerbaikanFields() {
-  var tindakan = document.getElementById('tindakan_perbaikan').value;
-  var fieldTeknisi = document.getElementById('field_teknisi');
-  if (fieldTeknisi) fieldTeknisi.style.display = (tindakan === 'Service sendiri') ? 'block' : 'none';
-  var fieldBukti = document.getElementById('field_bukti_struk');
-  if (fieldBukti) fieldBukti.style.display = (tindakan === 'Service luar') ? 'block' : 'none';
-      }
-      </script>
     </div>
   </div>
 </section>
+<script>
+(function () {
+  const form = document.getElementById('form-edit-perbaikan');
+  const status = document.getElementById('status_perbaikan');
+  const action = document.getElementById('tindakan_perbaikan');
+  const reported = document.getElementById('tanggal_lapor');
+  const finished = document.getElementById('tanggal_selesai');
+  const forwarded = document.getElementById('tanggal_service_keluar');
+  const originalStatus = <?= json_encode((string) $r['status'], JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>;
+  const serviceReady = <?= $serviceReady ? 'true' : 'false' ?>;
+  const conditions = {diajukan:'Dalam Perbaikan',proses:'Dalam Perbaikan',service_keluar:'Dalam Perbaikan',selesai:'Bekas',tidak_dapat_diperbaiki:'Rusak'};
+  function updateFields() {
+    if (status.value === 'service_keluar') action.value = 'Service luar';
+    Array.from(action.options).forEach(option => { option.disabled = status.value === 'service_keluar' && option.value !== 'Service luar'; });
+    const external = action.value === 'Service luar';
+    const final = ['selesai', 'tidak_dapat_diperbaiki'].includes(status.value);
+    document.getElementById('field_selesai').hidden = !final;
+    finished.disabled = !final;
+    finished.required = final;
+    document.getElementById('field_service_keluar').hidden = !external || !serviceReady;
+    forwarded.disabled = !external || !serviceReady;
+    forwarded.required = status.value === 'service_keluar';
+    document.getElementById('field_bukti_struk').hidden = !external;
+    document.getElementById('bukti_struk').disabled = !external;
+    document.getElementById('field_teknisi').hidden = !document.getElementById('teknisi').value && external;
+    forwarded.min = reported.value;
+    forwarded.setCustomValidity(!forwarded.disabled && forwarded.value && forwarded.value < reported.value ? 'Tanggal Service Keluar tidak boleh sebelum tanggal lapor.' : '');
+    let minimum = reported.value;
+    if (external && forwarded.value > minimum) minimum = forwarded.value;
+    finished.min = minimum;
+    finished.setCustomValidity(final && finished.value && finished.value < minimum ? 'Tanggal hasil tidak boleh sebelum tanggal lapor atau Service Keluar.' : '');
+    document.getElementById('status-perbaikan-help').textContent = 'Kondisi barang: ' + conditions[status.value] + '. ' + (final ? 'Tanggal hasil perbaikan wajib diisi.' : 'Tanggal selesai dikosongkan saat disimpan.');
+  }
+  [status, action, reported, finished, forwarded].forEach(input => input.addEventListener('change', updateFields));
+  [reported, finished, forwarded].forEach(input => input.addEventListener('input', updateFields));
+  form.addEventListener('submit', function (event) {
+    updateFields();
+    if (!form.reportValidity()) { event.preventDefault(); return; }
+    if (status.value !== originalStatus && !window.confirm('Simpan koreksi status menjadi ' + status.options[status.selectedIndex].text + '? Kondisi barang dan penyerahan terkait akan disesuaikan dengan laporan terbaru.')) event.preventDefault();
+  });
+  updateFields();
+})();
+</script>

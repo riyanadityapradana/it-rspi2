@@ -1,4 +1,5 @@
 <?php
+require_once __DIR__ . '/../../../staff/unit/perbaikan/status_helpers.php';
 ob_start();
 require_once('../../../config/koneksi.php');
 require_once(__DIR__ . '/../export_excel_helpers.php');
@@ -24,7 +25,7 @@ if (!empty($_GET['tanggal_selesai'])) {
 
 $where_sql = count($conditions) ? ' WHERE ' . implode(' AND ', $conditions) : '';
 $sql = "SELECT p.perbaikan_id, p.barang_id, p.tanggal_lapor, p.deskripsi_kerusakan,
-               p.tindakan_perbaikan, p.status, p.tanggal_selesai, p.teknisi,
+               p.tindakan_perbaikan, p.status, p.tanggal_selesai, " . perbaikan_service_date_sql($config) . " AS tanggal_service_keluar, p.teknisi,
                p.keterangan, p.bukti_struk, p.unit_melapor,
                b.kode_inventaris, b.nama_barang, b.jenis_barang, b.nomor_seri,
                l.nama_lokasi AS lokasi_barang,
@@ -55,6 +56,7 @@ excel_start('data_perbaikan_admin_' . date('Ymd_His') . '.xls', 'Data Perbaikan 
     <th>Status</th>
     <th>Teknisi</th>
     <th>Tanggal Selesai</th>
+    <th>Tanggal Service Keluar</th>
     <th>Deskripsi Kerusakan</th>
     <th>Keterangan</th>
     <th>Bukti Struk</th>
@@ -75,9 +77,10 @@ if ($result) {
         echo '<td>' . excel_text($row['unit_melapor_nama'] ?: $row['unit_melapor']) . '</td>';
         echo '<td>' . excel_text(excel_date($row['tanggal_lapor'])) . '</td>';
         echo '<td>' . excel_text($row['tindakan_perbaikan']) . '</td>';
-        echo '<td>' . excel_text($row['status']) . '</td>';
+        echo '<td>' . excel_text(perbaikan_status_label($row['status'])) . '</td>';
         echo '<td>' . excel_text($row['teknisi']) . '</td>';
         echo '<td>' . excel_text(excel_date($row['tanggal_selesai'])) . '</td>';
+        echo '<td>' . excel_text(excel_date($row['tanggal_service_keluar'])) . '</td>';
         echo '<td>' . excel_text($row['deskripsi_kerusakan']) . '</td>';
         echo '<td>' . excel_text($row['keterangan']) . '</td>';
         echo '<td>' . excel_text($row['bukti_struk']) . '</td>';

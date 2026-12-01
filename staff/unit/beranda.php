@@ -90,7 +90,7 @@ if ($resultPengajuanTerbaru) {
 
 $sqlPerbaikan = "SELECT p.*, b.nama_barang FROM tb_perbaikan_barang p
     JOIN tb_barang b ON p.barang_id = b.barang_id
-    WHERE p.tindakan_perbaikan = 'Service luar' AND p.status = 'proses'
+    WHERE p.tindakan_perbaikan = 'Service luar' AND p.status IN ('diajukan','proses','service_keluar')
     ORDER BY p.tanggal_lapor DESC LIMIT 6";
 $resultPerbaikan = mysqli_query($config, $sqlPerbaikan);
 if ($resultPerbaikan) {

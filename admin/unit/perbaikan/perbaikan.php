@@ -1,4 +1,5 @@
 <?php
+require_once __DIR__ . '/../../../staff/unit/perbaikan/status_helpers.php';
 
 // Build dynamic WHERE conditions from filters (tindakan, status, tanggal range)
 $conditions = [];
@@ -48,7 +49,7 @@ $query = "SELECT
              p.unit_melapor,
              p.bukti_struk,
              u.nama_lokasi AS unit_melapor_nama,
-             p.tanggal_selesai
+             p.tanggal_selesai, " . perbaikan_service_date_sql($config) . " AS tanggal_service_keluar
 FROM tb_perbaikan_barang p
 JOIN tb_barang b ON p.barang_id = b.barang_id
 LEFT JOIN tb_lokasi l ON b.lokasi_id = l.lokasi_id
@@ -128,6 +129,7 @@ $n      = 1;
                                         <option value="">Semua Status</option>
                                         <option value="diajukan" <?php if(!empty($_GET['status']) && $_GET['status']==='diajukan') echo 'selected'; ?>>Diajukan</option>
                                         <option value="proses" <?php if(!empty($_GET['status']) && $_GET['status']==='proses') echo 'selected'; ?>>Proses</option>
+                                        <option value="service_keluar" <?= ($_GET['status'] ?? '') === 'service_keluar' ? 'selected' : '' ?>>Service Keluar</option>
                                         <option value="selesai" <?php if(!empty($_GET['status']) && $_GET['status']==='selesai') echo 'selected'; ?>>Selesai</option>
                                         <option value="tidak_dapat_diperbaiki" <?php if(!empty($_GET['status']) && $_GET['status']==='tidak_dapat_diperbaiki') echo 'selected'; ?>>Tidak Dapat Diperbaiki</option>
                                    </select>
@@ -144,6 +146,7 @@ $n      = 1;
                               </div>
                          </form>
                     </div>
+                    <div class="table-responsive">
 				<table id="example1" class="table table-bordered table-striped">
 					<thead style="background:rgb(52, 58, 64, 1)">
 						<tr>
@@ -184,14 +187,15 @@ $n      = 1;
 											$badge = '<span style="background: #dc3545; color: #fff; padding: 2px 3px; border-radius: 5px; font-weight: bold;">Tidak Dapat Diperbaiki</span>';
 											break;
 										default:
-											$badge = htmlspecialchars($status);
+											$badge = perbaikan_status_badge($status);
 									}
 									echo $badge;
 								?>
 							</td>
                                    <td><?= htmlspecialchars($row['tindakan_perbaikan']); ?></td>
 							<td style="text-align:center;">
-								<?php if ($row['status'] == 'tidak_dapat_diperbaiki'): ?>
+								<?php if (!empty($row['tanggal_service_keluar'])): ?><small class="text-muted">Service Keluar: <?= htmlspecialchars(date('d-m-Y H:i', strtotime($row['tanggal_service_keluar']))) ?></small><br><?php endif; ?>
+<?php if ($row['status'] == 'tidak_dapat_diperbaiki'): ?>
 									<span style="background: #dc3545; color: #fff; padding: 4px 12px; border-radius: 10px; font-weight: bold;">
 										RUSAK
 									</span>
@@ -245,7 +249,10 @@ $n      = 1;
                                              </div>
                                              <div>
                                                   <p style="font-size: 13px; color: #999; margin-bottom: 5px;">Foto Bukti Struk</p>
-                                                  <?php if (!empty($detailRow['bukti_struk'])): ?>
+                                                  <?php if (!empty($detailRow['tanggal_service_keluar'])): ?>
+<div class="form-group"><label>Tanggal Service Keluar</label><div><?= htmlspecialchars(date('d-m-Y H:i', strtotime($detailRow['tanggal_service_keluar']))) ?></div></div>
+<?php endif; ?>
+<?php if (!empty($detailRow['bukti_struk'])): ?>
                                                   <div style="background: #f5f5f5; border: 1px solid #e0e0e0; border-radius: 6px; padding: 10px; text-align: center;">
                                                        <img src="/it-rspi2/staff/unit/perbaikan/bukti_struk/<?= htmlspecialchars($detailRow['bukti_struk']) ?>" alt="Bukti Struk" style="max-width: 100%; max-height: 200px; border-radius: 4px;" onerror="this.src='../assets/dist/img/default-150x150.png'; this.onerror=null;">
                                                   </div>
@@ -347,7 +354,7 @@ $n      = 1;
                                                                       echo '<span style="background: #dc3545; color: #fff; padding: 2px 3px; border-radius: 5px; font-weight: bold;">Tidak Dapat Diperbaiki</span>';
                                                                       break;
                                                                  default:
-                                                                      echo htmlspecialchars($status);
+                                                                      echo perbaikan_status_badge($status);
                                                             }
                                                        ?>
                                                   </span>
@@ -382,6 +389,7 @@ $n      = 1;
                          <?php endforeach; ?>
                     </tbody>
 				</table>
+                    </div>
 			</div>
 		</div>
 	</div>
@@ -605,6 +613,7 @@ document.addEventListener('DOMContentLoaded', function() {
               <option value="">Semua Status</option>
               <option value="diajukan">Diajukan</option>
               <option value="proses">Proses</option>
+              <option value="service_keluar" <?= ($_GET['status'] ?? '') === 'service_keluar' ? 'selected' : '' ?>>Service Keluar</option>
               <option value="selesai">Selesai</option>
               <option value="tidak_dapat_diperbaiki">Tidak Dapat Diperbaiki</option>
             </select>

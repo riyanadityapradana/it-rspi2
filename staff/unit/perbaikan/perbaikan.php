@@ -1,4 +1,5 @@
 <?php
+require_once __DIR__ . '/status_helpers.php';
 
 if (empty($_SESSION['perbaikan_hasil_csrf'])) $_SESSION['perbaikan_hasil_csrf'] = bin2hex(random_bytes(32));
 
@@ -7,7 +8,7 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST' && isset($_POST['action']) && $_POST['a
      require_once __DIR__ . '/hasil_helpers.php';
      try {
           $hasil = perbaikan_simpan_hasil($config, $_SESSION, $_SERVER['REQUEST_METHOD'], $_POST);
-          $message = $hasil === 'tidak_dapat_diperbaiki' ? 'Hasil disimpan: Tidak Dapat Diperbaiki. Kondisi barang menjadi Rusak.' : 'Hasil disimpan: Berhasil Diperbaiki. Kondisi barang menjadi Bekas.';
+          $message = $hasil === 'service_keluar' ? 'Service Keluar dicatat. Barang masih Dalam Perbaikan dan hasil akhir dapat dicatat setelah kembali.' : ($hasil === 'tidak_dapat_diperbaiki' ? 'Hasil disimpan: Tidak Dapat Diperbaiki. Kondisi barang menjadi Rusak.' : 'Hasil disimpan: Berhasil Diperbaiki. Kondisi barang menjadi Bekas.');
           header('Location: dashboard_staff.php?unit=perbaikan&msg=' . rawurlencode($message), true, 303);
      } catch (DomainException $e) {
           header('Location: dashboard_staff.php?unit=perbaikan&err=' . rawurlencode($e->getMessage()), true, 303);
@@ -122,7 +123,7 @@ $query = "SELECT
              p.keterangan,
              p.unit_melapor,
              u.nama_lokasi AS unit_melapor_nama,
-             p.tanggal_selesai
+             p.tanggal_selesai, " . perbaikan_service_date_sql($config) . " AS tanggal_service_keluar
 FROM tb_perbaikan_barang p
 JOIN tb_barang b ON p.barang_id = b.barang_id
 LEFT JOIN tb_lokasi l ON b.lokasi_id = l.lokasi_id
@@ -202,6 +203,7 @@ $n      = 1;
                                         <option value="">Semua Status</option>
                                         <option value="diajukan" <?php if(!empty($_GET['status']) && $_GET['status']==='diajukan') echo 'selected'; ?>>Diajukan</option>
                                         <option value="proses" <?php if(!empty($_GET['status']) && $_GET['status']==='proses') echo 'selected'; ?>>Proses</option>
+                                        <option value="service_keluar" <?= ($_GET['status'] ?? '') === 'service_keluar' ? 'selected' : '' ?>>Service Keluar</option>
                                         <option value="selesai" <?php if(!empty($_GET['status']) && $_GET['status']==='selesai') echo 'selected'; ?>>Selesai</option>
                                         <option value="tidak_dapat_diperbaiki" <?php if(!empty($_GET['status']) && $_GET['status']==='tidak_dapat_diperbaiki') echo 'selected'; ?>>Tidak Dapat Diperbaiki</option>
                                    </select>
@@ -259,7 +261,7 @@ $n      = 1;
 											$badge = '<span style="background: #dc3545; color: #fff; padding: 4px 12px; border-radius: 10px; font-weight: bold;">Tidak Dapat Diperbaiki</span>';
 											break;
 										default:
-											$badge = htmlspecialchars($status);
+											$badge = perbaikan_status_badge($status);
 									}
 									echo $badge;
 								?>
@@ -279,11 +281,12 @@ $n      = 1;
                                         <?php endif; ?>
                                    </td>
 							<td style="text-align:center;">
-								<?php if ($row['status'] == 'tidak_dapat_diperbaiki'): ?>
+								<?php if (!empty($row['tanggal_service_keluar'])): ?><small class="text-muted">Service Keluar: <?= htmlspecialchars(date('d-m-Y H:i', strtotime($row['tanggal_service_keluar']))) ?></small><br><?php endif; ?>
+<?php if ($row['status'] == 'tidak_dapat_diperbaiki'): ?>
 									<span style="background: #dc3545; color: #fff; padding: 4px 12px; border-radius: 10px; font-weight: bold;">
 										RUSAK
 									</span>
-								<?php elseif (in_array($row['status'], ['diajukan', 'proses'], true) || empty($row['tanggal_selesai'])): ?>
+								<?php elseif (in_array($row['status'], ['diajukan', 'proses', 'service_keluar'], true) || empty($row['tanggal_selesai'])): ?>
 									<button type="button" class="btn btn-danger btn-sm" data-toggle="modal" data-target="#modalSetSelesai<?= $row['perbaikan_id'] ?>">
 										<i class="fa fa-clipboard-check"></i> Hasil Perbaikan
 									</button>
@@ -407,7 +410,10 @@ $n      = 1;
                                                   <label><strong>Keterangan:</strong></label>
                                                   <div class="p-2" style="background:#fff; border-radius:6px; border:1px solid #90caf9;"> <?= htmlspecialchars($detailRow['keterangan']) ?> </div>
                                              </div>
-                                             <?php if (!empty($detailRow['bukti_struk'])): ?>
+                                             <?php if (!empty($detailRow['tanggal_service_keluar'])): ?>
+<div class="form-group"><label>Tanggal Service Keluar</label><div><?= htmlspecialchars(date('d-m-Y H:i', strtotime($detailRow['tanggal_service_keluar']))) ?></div></div>
+<?php endif; ?>
+<?php if (!empty($detailRow['bukti_struk'])): ?>
                                              <div class="form-group">
                                                   <label><strong>Bukti Struk:</strong></label><br>
                                                   <div class="p-2" style="background:#fff; border-radius:6px; border:1px solid #90caf9; text-align:center;">
@@ -439,13 +445,15 @@ $n      = 1;
                                         <input type="hidden" name="perbaikan_id" value="<?= $detailRow['perbaikan_id'] ?>">
                                         <input type="hidden" name="action" value="set_selesai">
                                         <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($_SESSION['perbaikan_hasil_csrf'], ENT_QUOTES, 'UTF-8') ?>">
-                                        <p class="text-muted"><strong><?= htmlspecialchars($detailRow['nama_barang'], ENT_QUOTES, 'UTF-8') ?></strong><br>Hasil Tidak Dapat Diperbaiki akan mengubah kondisi barang menjadi Rusak.</p>
+                                        <p class="text-muted"><strong><?= htmlspecialchars($detailRow['nama_barang'], ENT_QUOTES, 'UTF-8') ?></strong><br>Service Keluar meneruskan barang ke tempat servis luar dan tetap Dalam Perbaikan. Tidak Dapat Diperbaiki mengubah kondisi menjadi Rusak.</p>
+                                        <?php if (!perbaikan_service_keluar_ready($config)): ?><p class="text-muted small">Pilihan Service Keluar menunggu aktivasi administrator.</p><?php endif; ?>
                                         <div class="form-group">
                                              <label for="hasilPerbaikan<?= (int) $detailRow['perbaikan_id'] ?>">Hasil Perbaikan</label>
                                              <select id="hasilPerbaikan<?= (int) $detailRow['perbaikan_id'] ?>" name="hasil_perbaikan" class="form-control" required>
                                                   <option value="">-- Pilih Hasil --</option>
                                                   <option value="selesai">Berhasil Diperbaiki</option>
                                                   <option value="tidak_dapat_diperbaiki">Tidak Dapat Diperbaiki</option>
+                                                  <option value="service_keluar" <?= !perbaikan_service_keluar_ready($config) || $detailRow['status'] === 'service_keluar' ? 'disabled' : '' ?>>Service Keluar</option>
                                              </select>
                                         </div>
                                         <div class="form-group">
@@ -500,6 +508,7 @@ $n      = 1;
               <option value="">Semua Status</option>
               <option value="diajukan">Diajukan</option>
               <option value="proses">Proses</option>
+              <option value="service_keluar" <?= ($_GET['status'] ?? '') === 'service_keluar' ? 'selected' : '' ?>>Service Keluar</option>
               <option value="selesai">Selesai</option>
               <option value="tidak_dapat_diperbaiki">Tidak Dapat Diperbaiki</option>
             </select>
