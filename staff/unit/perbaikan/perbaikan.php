@@ -1,36 +1,21 @@
 <?php
 
-// Handle Set Selesai form submission
+if (empty($_SESSION['perbaikan_hasil_csrf'])) $_SESSION['perbaikan_hasil_csrf'] = bin2hex(random_bytes(32));
+
+// Simpan hasil dan kondisi barang terkait dalam satu transaksi.
 if ($_SERVER['REQUEST_METHOD'] == 'POST' && isset($_POST['action']) && $_POST['action'] == 'set_selesai') {
-     $perbaikan_id = isset($_POST['perbaikan_id']) ? $_POST['perbaikan_id'] : '';
-     $tanggal_selesai_date = isset($_POST['tanggal_selesai']) ? $_POST['tanggal_selesai'] : '';
-     $jam_selesai = isset($_POST['jam_selesai']) ? $_POST['jam_selesai'] : '';
-
-     if (!empty($perbaikan_id) && !empty($tanggal_selesai_date) && !empty($jam_selesai)) {
-          // Combine date + time into datetime
-          $datetime_selesai = $tanggal_selesai_date . ' ' . $jam_selesai . ':00';
-
-          // Update tanggal_selesai with status selesai
-          $update_query = "UPDATE tb_perbaikan_barang SET tanggal_selesai = '$datetime_selesai', status = 'selesai' WHERE perbaikan_id = '$perbaikan_id'";
-          $update_result = mysqli_query($config, $update_query);
-
-          if ($update_result) {
-               // Setelah selesai, update kondisi di tb_barang menjadi 'bekas'
-               $q_barang = mysqli_query($config, "SELECT barang_id FROM tb_perbaikan_barang WHERE perbaikan_id = '$perbaikan_id'");
-               if ($q_barang) {
-                    $rb = mysqli_fetch_assoc($q_barang);
-                    if ($rb && !empty($rb['barang_id'])) {
-                         mysqli_query($config, "UPDATE tb_barang SET kondisi = 'bekas' WHERE barang_id = '" . intval($rb['barang_id']) . "'");
-                    }
-               }
-
-               header('Location: dashboard_staff.php?unit=perbaikan&msg=Tanggal selesai berhasil disimpan!');
-               exit;
-          } else {
-               header('Location: dashboard_staff.php?unit=perbaikan&err=Gagal menyimpan tanggal selesai!');
-               exit;
-          }
+     require_once __DIR__ . '/hasil_helpers.php';
+     try {
+          $hasil = perbaikan_simpan_hasil($config, $_SESSION, $_SERVER['REQUEST_METHOD'], $_POST);
+          $message = $hasil === 'tidak_dapat_diperbaiki' ? 'Hasil disimpan: Tidak Dapat Diperbaiki. Kondisi barang menjadi Rusak.' : 'Hasil disimpan: Berhasil Diperbaiki. Kondisi barang menjadi Bekas.';
+          header('Location: dashboard_staff.php?unit=perbaikan&msg=' . rawurlencode($message), true, 303);
+     } catch (DomainException $e) {
+          header('Location: dashboard_staff.php?unit=perbaikan&err=' . rawurlencode($e->getMessage()), true, 303);
+     } catch (Throwable $e) {
+          error_log('Repair result save unavailable.');
+          header('Location: dashboard_staff.php?unit=perbaikan&err=' . rawurlencode('Hasil perbaikan belum dapat disimpan. Silakan coba kembali.'), true, 303);
      }
+     exit;
 }
 
 // Handle Upload Bukti Struk (gambar) form submission
@@ -233,6 +218,7 @@ $n      = 1;
                               </div>
                          </form>
                     </div>
+                    <div class="table-responsive">
 				<table id="example1" class="table table-bordered table-striped">
 					<thead style="background:rgb(129, 2, 0, 1)">
 						<tr>
@@ -297,9 +283,9 @@ $n      = 1;
 									<span style="background: #dc3545; color: #fff; padding: 4px 12px; border-radius: 10px; font-weight: bold;">
 										RUSAK
 									</span>
-								<?php elseif (empty($row['tanggal_selesai'])): ?>
+								<?php elseif (in_array($row['status'], ['diajukan', 'proses'], true) || empty($row['tanggal_selesai'])): ?>
 									<button type="button" class="btn btn-danger btn-sm" data-toggle="modal" data-target="#modalSetSelesai<?= $row['perbaikan_id'] ?>">
-										<i class="fa fa-clock"></i> Set Selesai
+										<i class="fa fa-clipboard-check"></i> Hasil Perbaikan
 									</button>
 								<?php else: ?>
 									<span style="background: #28a745; color: #fff; padding: 4px 12px; border-radius: 10px; font-weight: bold;">
@@ -438,32 +424,42 @@ $n      = 1;
                               </div>
                          </div>
                          </div>
-                         <!-- Modal Set Selesai -->
+                         <!-- Modal hasil perbaikan untuk laporan yang dipilih -->
                          <div class="modal fade" id="modalSetSelesai<?= $detailRow['perbaikan_id'] ?>" tabindex="-1" role="dialog" aria-labelledby="modalSetSelesaiLabel<?= $detailRow['perbaikan_id'] ?>" aria-hidden="true">
                          <div class="modal-dialog" role="document">
                               <div class="modal-content">
                               <div class="modal-header" style="background: #28a745; color: white;">
-                                   <h5 class="modal-title" id="modalSetSelesaiLabel<?= $detailRow['perbaikan_id'] ?>"><i class="fa fa-check-circle"></i> Set Tanggal Selesai Perbaikan</h5>
+                                   <h5 class="modal-title" id="modalSetSelesaiLabel<?= $detailRow['perbaikan_id'] ?>"><i class="fa fa-check-circle"></i> Catat Hasil Perbaikan</h5>
                                    <button type="button" class="close" data-dismiss="modal" aria-label="Close" style="color: white;">
                                    <span aria-hidden="true">&times;</span>
                                    </button>
                               </div>
-                              <form method="post" action="">
+                              <form method="post" action="" onsubmit="return confirm('Simpan hasil perbaikan untuk barang ini?');">
                                    <div class="modal-body">
                                         <input type="hidden" name="perbaikan_id" value="<?= $detailRow['perbaikan_id'] ?>">
                                         <input type="hidden" name="action" value="set_selesai">
+                                        <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($_SESSION['perbaikan_hasil_csrf'], ENT_QUOTES, 'UTF-8') ?>">
+                                        <p class="text-muted"><strong><?= htmlspecialchars($detailRow['nama_barang'], ENT_QUOTES, 'UTF-8') ?></strong><br>Hasil Tidak Dapat Diperbaiki akan mengubah kondisi barang menjadi Rusak.</p>
                                         <div class="form-group">
-                                             <label>Tanggal Selesai</label>
+                                             <label for="hasilPerbaikan<?= (int) $detailRow['perbaikan_id'] ?>">Hasil Perbaikan</label>
+                                             <select id="hasilPerbaikan<?= (int) $detailRow['perbaikan_id'] ?>" name="hasil_perbaikan" class="form-control" required>
+                                                  <option value="">-- Pilih Hasil --</option>
+                                                  <option value="selesai">Berhasil Diperbaiki</option>
+                                                  <option value="tidak_dapat_diperbaiki">Tidak Dapat Diperbaiki</option>
+                                             </select>
+                                        </div>
+                                        <div class="form-group">
+                                             <label>Tanggal Hasil Perbaikan</label>
                                              <input type="date" class="form-control" name="tanggal_selesai" value="<?= !empty($detailRow['tanggal_selesai']) ? date('Y-m-d', strtotime($detailRow['tanggal_selesai'])) : date('Y-m-d') ?>" required>
                                         </div>
                                         <div class="form-group">
-                                             <label>Jam Selesai</label>
-                                             <input type="time" class="form-control" name="jam_selesai" value="<?= !empty($detailRow['tanggal_selesai']) ? date('H:i', strtotime($detailRow['tanggal_selesai'])) : '12:00' ?>" required>
+                                             <label>Jam Hasil Perbaikan</label>
+                                             <input type="time" class="form-control" name="jam_selesai" value="<?= !empty($detailRow['tanggal_selesai']) ? date('H:i', strtotime($detailRow['tanggal_selesai'])) : date('H:i') ?>" required>
                                         </div>
                                    </div>
                                    <div class="modal-footer">
                                         <button type="button" class="btn btn-secondary" data-dismiss="modal">Batal</button>
-                                        <button type="submit" class="btn btn-success">Simpan Tanggal Selesai</button>
+                                        <button type="submit" class="btn btn-success">Simpan Hasil Perbaikan</button>
                                    </div>
                               </form>
                               </div>
@@ -472,6 +468,7 @@ $n      = 1;
                          <?php endforeach; ?>
                     </tbody>
 				</table>
+                    </div>
 			</div>
 		</div>
 	</div>

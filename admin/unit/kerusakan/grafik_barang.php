@@ -1,18 +1,10 @@
 <?php
 // Include database configuration
 include '../config/koneksi.php';
+require_once __DIR__ . '/../../../staff/unit/kerusakan/barang_rusak_helpers.php';
 
 // Query untuk mendapatkan 10 unit dengan barang rusak terbanyak
-$query = "SELECT 
-    l.lokasi_id,
-    l.nama_lokasi,
-    COUNT(b.barang_id) as jumlah_rusak
-FROM tb_barang b
-JOIN tb_lokasi l ON b.lokasi_id = l.lokasi_id
-WHERE b.kondisi = 'rusak'
-GROUP BY l.lokasi_id, l.nama_lokasi
-ORDER BY jumlah_rusak DESC
-LIMIT 10";
+$query = barang_rusak_chart_sql($config);
 
 $result = mysqli_query($config, $query);
 
@@ -48,7 +40,7 @@ $i = 0;
 if ($result) {
     while ($row = mysqli_fetch_assoc($result)) {
         $labels[] = $row['nama_lokasi'];
-        $data[] = $row['jumlah_rusak'];
+        $data[] = (int) $row['jumlah_rusak'];
         $i++;
     }
 }
@@ -83,7 +75,7 @@ if (isset($_GET['ajax']) && $_GET['ajax'] == 1) {
             </div>
             <div class="col-sm-6">
                 <ol class="breadcrumb float-sm-right">
-                    <li class="breadcrumb-item"><a href="dashboard_staff.php?unit=beranda">Home</a></li>
+                    <li class="breadcrumb-item"><a href="dashboard_admin.php?unit=beranda">Home</a></li>
                     <li class="breadcrumb-item active">Grafik Barang Rusak</li>
                 </ol>
             </div>
