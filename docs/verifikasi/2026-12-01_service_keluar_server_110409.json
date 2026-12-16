@@ -1,0 +1,28 @@
+{
+    "host": "192.168.1.108",
+    "target": {
+        "db": "it-rspi",
+        "server": "Win-ten",
+        "version": "10.4.32-MariaDB",
+        "port": "3306"
+    },
+    "verified_at": "2026-12-01T11:04:09+08:00",
+    "sql": "ALTER TABLE tb_perbaikan_barang ADD COLUMN tanggal_service_keluar DATETIME NULL DEFAULT NULL AFTER tanggal_selesai",
+    "ddl_elapsed_ms": 84.86,
+    "warnings": [],
+    "backup_path": "C:\\Users\\Daemon\\AppData\\Local\\Temp/itrspi-service-keluar-backup-20261201-110409-5d8b90ad.json",
+    "backup_verified": true,
+    "rows_before": 10,
+    "rows_after": 10,
+    "old_columns_sha256_before": "f8dfdb6c98fe49a73b3c1f1e8c8b682b15274da4b9d4091514b27efeb0ab6e39",
+    "old_columns_sha256_after": "f8dfdb6c98fe49a73b3c1f1e8c8b682b15274da4b9d4091514b27efeb0ab6e39",
+    "existing_data_identical": true,
+    "status_definition_unchanged": true,
+    "new_column": {
+        "type": "datetime",
+        "nullable": "YES",
+        "default": null
+    },
+    "rows_with_null_forward_date": 10,
+    "application_service_keluar_ready": true
+}

@@ -1,0 +1,54 @@
+{
+  "issue": "IR-47",
+  "date": "2026-12-16",
+  "environment": "C:\\xampp\\htdocs\\it-rspi2",
+  "configuration": {
+    "new_token_applied": true,
+    "other_env_settings_preserved": true,
+    "portal_notifications_enabled": true,
+    "message_thread_required": false,
+    "env_present_on_disk": true,
+    "env_removed_from_git_index": true,
+    "env_ignored_by_git": true
+  },
+  "apache_runtime": {
+    "url": "http://localhost/it-rspi2/",
+    "sapi": "apache2handler",
+    "curl_available": true,
+    "effective_token_matches_env": true,
+    "new_bot_loaded": true
+  },
+  "telegram": {
+    "bot_username": "itRspi_bot",
+    "getMe": { "http_code": 200, "transport_code": 0, "ok": true },
+    "getChat": { "http_code": 200, "transport_code": 0, "ok": true },
+    "getChatMember": {
+      "http_code": 200,
+      "transport_code": 0,
+      "ok": true,
+      "bot_role": "administrator",
+      "can_post_messages": true
+    },
+    "sendMessage": {
+      "sender": "config/telegram.php::telegram_send_channel_message",
+      "require_curl": true,
+      "connect_timeout_seconds": 5,
+      "timeout_seconds": 10,
+      "real_test_messages_sent": 1,
+      "http_code": 200,
+      "transport_code": 0,
+      "ok": true,
+      "message_id": 5429
+    }
+  },
+  "server_deployment": {
+    "host": "192.168.1.108",
+    "verified": false,
+    "status": "Pending server access; local workspace and localhost Apache verified."
+  },
+  "notes": [
+    "No business ticket was created or changed for the delivery test.",
+    "Token value is intentionally excluded from this verification record.",
+    "Removing .env from the Git index does not rewrite existing Git history."
+  ]
+}

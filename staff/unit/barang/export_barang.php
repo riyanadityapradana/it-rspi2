@@ -1,45 +1,19 @@
 <?php
 ob_start();
-require_once('../../../config/koneksi.php');
-require_once(__DIR__ . '/../export_excel_helpers.php');
-require_once(__DIR__ . '/barang_helpers.php');
-
-$jenis_filter = barang_normalize_jenis($_GET['jenis'] ?? '', '');
-$kondisi_filter = barang_normalize_kondisi($_GET['kondisi'] ?? '', '');
-
-$where = [];
-if ($jenis_filter !== '') {
-    $jenis = mysqli_real_escape_string($config, $jenis_filter);
-    $where[] = "b.jenis_barang = '{$jenis}'";
+require_once __DIR__ . '/../../../config/koneksi.php';
+require_once __DIR__ . '/../export_excel_helpers.php';
+require_once __DIR__ . '/report_helpers.php';
+try {
+    $reportFilters = barang_report_filters($_GET);
+    $result = mysqli_query($config, barang_report_sql($config, $reportFilters));
+} catch (InvalidArgumentException $e) {
+    http_response_code(400);
+    echo barang_report_escape($e->getMessage());
+    exit;
 }
-if ($kondisi_filter !== '') {
-    $kondisi = mysqli_real_escape_string($config, $kondisi_filter);
-    $where[] = "LOWER(b.kondisi) = LOWER('{$kondisi}')";
-}
-
-$where_sql = count($where) ? 'WHERE ' . implode(' AND ', $where) : '';
-$sql = "SELECT b.barang_id, b.kode_inventaris, b.nama_barang, b.jenis_barang, b.nomor_seri,
-               b.ip_address, b.jumlah, b.spesifikasi, b.tanggal_terima, b.kondisi, b.keterangan,
-               ls.nama_lokasi AS lokasi_saat_ini,
-               lp.nama_lokasi AS lokasi_penyerahan,
-               p.kondisi AS kondisi_penyerahan,
-               p.keterangan AS keterangan_penyerahan
-        FROM tb_barang b
-        LEFT JOIN tb_lokasi ls ON b.lokasi_id = ls.lokasi_id
-        LEFT JOIN tb_penyerahan p ON p.penyerahan_id = (
-            SELECT p2.penyerahan_id
-            FROM tb_penyerahan p2
-            WHERE p2.barang_id = b.barang_id
-            ORDER BY p2.penyerahan_id DESC
-            LIMIT 1
-        )
-        LEFT JOIN tb_lokasi lp ON p.lokasi_id = lp.lokasi_id
-        {$where_sql}
-        ORDER BY b.barang_id DESC";
-
-$result = mysqli_query($config, $sql);
-
-excel_start('data_barang_' . date('Ymd_His') . '.xls', 'Data Barang');
+excel_start((!empty($barangReportAdmin) ? 'data_barang_admin_' : 'data_barang_') . date('Ymd_His') . '.xls', 'Data Barang');
+echo '<tr><td colspan="15">' . excel_text('Jenis: ' . ($reportFilters['jenis'] ?: 'Semua') . ' | Kondisi: ' . ($reportFilters['kondisi'] ?: 'Semua')
+    . ' | Lokasi: ' . ($reportFilters['lokasi_filter'] === 'unit_it' ? 'Unit IT' : 'Semua Unit') . ' | Tahun penerimaan: ' . ($reportFilters['tahun'] ?: 'Semua')) . '</td></tr>';
 ?>
 <tr>
     <th>No</th>
@@ -82,4 +56,6 @@ if ($result) {
         echo '</tr>';
     }
 }
+if ($no === 1) echo '<tr><td colspan="15">Tidak ada data barang sesuai filter.</td></tr>';
+echo '<tr><td colspan="15">Total Data: ' . ($no - 1) . ' barang</td></tr>';
 excel_end();

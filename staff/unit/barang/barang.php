@@ -1,6 +1,6 @@
 <?php
 require_once("../config/koneksi.php");
-require_once(__DIR__ . "/barang_helpers.php");
+require_once(__DIR__ . "/report_helpers.php");
 if (session_status() !== PHP_SESSION_ACTIVE) session_start();
 
 $jenis_barang_options = barang_get_jenis_options();
@@ -12,8 +12,15 @@ while ($row = mysqli_fetch_assoc($lokasi_q)) {
   $lokasi_list[] = $row;
 }
 
-$jenis_filter = barang_normalize_jenis($_GET['jenis'] ?? '', '');
-$kondisi_filter = barang_normalize_kondisi($_GET['kondisi'] ?? '', '');
+try {
+  $listFilters = barang_report_filters(['jenis'=>$_GET['jenis'] ?? '', 'kondisi'=>$_GET['kondisi'] ?? '']);
+} catch (InvalidArgumentException $e) {
+  http_response_code(400);
+  echo '<div class="alert alert-danger">'.barang_report_escape($e->getMessage()).'</div>';
+  return;
+}
+$jenis_filter = $listFilters['jenis'];
+$kondisi_filter = $listFilters['kondisi'];
 $new_barang_id = isset($_GET['new_barang_id']) ? intval($_GET['new_barang_id']) : 0;
 $new_barang = null;
 if ($new_barang_id > 0) {
@@ -66,6 +73,7 @@ if (!empty($export_barang_params)) {
 			    <div class="card-tools" style="float: right; text-align: right;">
             <form method="get" id="filterForm" style="display:inline-block; margin-right:10px;">
               <input type="hidden" name="unit" value="barang">
+              <input type="hidden" name="kondisi" value="<?= barang_report_escape($kondisi_filter) ?>">
               <select id="filterJenisBarang" name="jenis" class="form-control form-control-sm" style="display: inline-block; width: auto;" onchange="document.getElementById('filterForm').submit();">
                 <option value="">Semua Jenis Barang</option>
                 <?php foreach ($jenis_barang_options as $jenis_option): ?>
@@ -75,6 +83,7 @@ if (!empty($export_barang_params)) {
             </form>
             <form method="get" id="filterFormKondisi" style="display:inline-block;">
               <input type="hidden" name="unit" value="barang">
+              <input type="hidden" name="jenis" value="<?= barang_report_escape($jenis_filter) ?>">
               <select id="filterStatusBarang" name="kondisi" class="form-control form-control-sm" style="display: inline-block; width: auto; margin-right: 10px;" onchange="document.getElementById('filterFormKondisi').submit();">
                 <option value="">Semua Status</option>
                 <?php foreach ($kondisi_barang_options as $kondisi_option): ?>
@@ -105,6 +114,7 @@ if (!empty($export_barang_params)) {
                     </a>
                   </div>
                 <?php endif; ?>
+                <div class="table-responsive">
                 <table id="example2" class="table table-bordered table-striped">
                 <thead style="background:rgb(129, 2, 0, 1); color:white;">
                     <tr>
@@ -129,7 +139,7 @@ if (!empty($export_barang_params)) {
                     }
                     if ($kondisi_filter !== '') {
                       $kondisi = mysqli_real_escape_string($config, $kondisi_filter);
-                      $where[] = "LOWER(b.kondisi) = LOWER('{$kondisi}')";
+                      $where[] = "LOWER(TRIM(b.kondisi)) = LOWER('{$kondisi}')";
                     }
                     $sql = "SELECT b.barang_id, b.nama_barang, b.kode_inventaris, b.jenis_barang, b.nomor_seri, b.ip_address, b.jumlah, b.spesifikasi, b.kondisi, b.tanggal_terima, b.foto,
                         (SELECT nama_lokasi FROM tb_lokasi WHERE lokasi_id = b.lokasi_id) AS lokasi_saat_ini,
@@ -859,6 +869,7 @@ if (!empty($export_barang_params)) {
             <?php endforeach; ?>
             </tbody>
           </table>
+          </div>
         </div>
     </div>
 </div>
@@ -877,52 +888,7 @@ if (!empty($export_barang_params)) {
 
 <!-- Modal Print -->
 
-<div class="modal fade" id="modalPrint" tabindex="-1" role="dialog" aria-labelledby="modalPrintLabel" aria-hidden="true">
-  <div class="modal-dialog" role="document">
-    <form id="formPrint" method="get" target="_blank" action="unit/barang/print_barang.php">
-      <div class="modal-content">
-        <div class="modal-header" style="background: #1976d2; color: white;">
-          <h5 class="modal-title" id="modalPrintLabel"><i class="fas fa-print"></i> Cetak Laporan Data Barang</h5>
-          <button type="button" class="close" data-dismiss="modal" aria-label="Close" style="color: white;">
-            <span aria-hidden="true">&times;</span>
-          </button>
-        </div>
-        <div class="modal-body">
-          <div class="form-group">
-            <label>Pilihan Kondisi Barang</label>
-            <select class="form-control" name="kondisi" required>
-              <option value="all">Semua Kondisi</option>
-              <option value="Baik">Baik</option>
-              <option value="Baru">Baru</option>
-              <option value="Bekas">Bekas</option>
-              <option value="Rusak">Rusak</option>
-              <option value="Dalam Perbaikan">Dalam Perbaikan</option>
-            </select>
-          </div>
-          <div class="form-group">
-            <label>Pilihan Lokasi</label>
-            <select class="form-control" name="lokasi_filter" required>
-              <option value="unit_it">Unit IT Saja</option>
-              <option value="all">Semua Unit</option>
-            </select>
-          </div>
-          <div class="form-group">
-            <label>Tahun</label>
-            <select class="form-control" name="tahun" required>
-              <option value="all">Semua</option>
-              <?php for($y=date('Y')-5;$y<=date('Y');$y++): ?>
-                <option value="<?= $y ?>"><?= $y ?></option>
-              <?php endfor; ?>
-            </select>
-          </div>
-        </div>
-        <div class="modal-footer" style="background: #e3f2fd;">
-          <button type="submit" class="btn btn-success"><i class="fas fa-print"></i> Cetak</button>
-        </div>
-      </div>
-    </form>
-  </div>
-</div>
+<?php require __DIR__ . '/report_modal.php'; ?>
 
 <script>
 // Fungsi untuk copy text ke clipboard
@@ -935,48 +901,5 @@ function copyToClipboard(elementId) {
 	});
 }
 
-// Filter berdasarkan jenis barang dan status barang
-document.addEventListener('DOMContentLoaded', function() {
-  const filterJenisSelect = document.getElementById('filterJenisBarang');
-  const filterStatusSelect = document.getElementById('filterStatusBarang');
-  if (!filterJenisSelect || !filterStatusSelect) return;
-  const table = document.getElementById('example1') || document.getElementById('example2');
-  if (!table) return;
-  const tbody = table.querySelector('tbody');
-  if (!tbody) return;
-  const rows = tbody.querySelectorAll('tr');
-
-    function filterTable() {
-        const selectedJenis = filterJenisSelect.value;
-        const selectedStatus = filterStatusSelect.value;
-        
-        rows.forEach(function(row) {
-            const jenisBarangCell = row.querySelector('td:nth-child(3)'); // Kolom ke-3 adalah Jenis Barang
-            const statusBarangCell = row.querySelector('td:nth-child(5)'); // Kolom ke-5 adalah Status Barang
-            
-            if (jenisBarangCell && statusBarangCell) {
-                const jenisBarang = jenisBarangCell.textContent.trim();
-                const statusBarang = statusBarangCell.textContent.trim();
-                
-                // Filter berdasarkan jenis barang
-                const jenisMatch = selectedJenis === '' || jenisBarang === selectedJenis;
-                
-                // Filter berdasarkan status barang
-                const statusMatch = selectedStatus === '' || statusBarang === selectedStatus;
-                
-                // Tampilkan baris jika kedua filter cocok
-                if (jenisMatch && statusMatch) {
-                    row.style.display = '';
-                } else {
-                    row.style.display = 'none';
-                }
-            }
-        });
-    }
-    // Event listener untuk filter jenis barang
-    filterJenisSelect.addEventListener('change', filterTable);
-    
-    // Event listener untuk filter status barang
-    filterStatusSelect.addEventListener('change', filterTable);
-});
+// Filter dijalankan oleh form GET agar tabel dan laporan memakai pilihan yang sama.
 </script>
